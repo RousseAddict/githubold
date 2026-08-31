@@ -143,27 +143,45 @@ enum Util {
     /// meta tag, so every screen that shows GitHub HTML needs this same shell.
     ///
     /// Stripping happens here rather than at each call site so no screen can forget it.
+    /// Every size is scaled by `Theme.scale`; Dynamic Type is iOS 7+, and
+    /// `-webkit-text-size-adjust:none` deliberately stops WebKit doing its own scaling.
+    private static func px(_ base: CGFloat) -> String {
+        return "\(Int((base * Theme.scale).rounded()))px"
+    }
+
     static func htmlDocument(_ rawFragment: String, extraCSS: String = "") -> String {
         let fragment = stripRemoteResources(rawFragment)
+        let p = Theme.palette
         return """
         <!DOCTYPE html><html><head>
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
         <style>
-          body { font: 14px -apple-system, Helvetica, sans-serif; color:#222;
+          body { font-family:-apple-system, Helvetica, sans-serif; font-size:\(px(14));
+                 color:\(p.text); background:\(p.background);
                  margin:12px; word-wrap:break-word; -webkit-text-size-adjust:none; }
-          h1,h2,h3 { line-height:1.25; border-bottom:1px solid #eee; padding-bottom:.2em; }
-          h1{font-size:20px} h2{font-size:17px} h3{font-size:15px}
-          a { color:#0b62c4; }
-          pre { background:#f6f6f6; padding:8px; overflow-x:auto; font-size:11px;
-                border-radius:3px; white-space:pre-wrap; }
-          code { font-family:Courier,monospace; font-size:11px; background:#f6f6f6; }
+          h1,h2,h3 { line-height:1.25; border-bottom:1px solid \(p.border); padding-bottom:.2em; }
+          h1{font-size:\(px(20))} h2{font-size:\(px(17))} h3{font-size:\(px(15))}
+          a { color:\(p.link); }
+          pre { background:\(p.codeBackground); padding:8px; overflow-x:auto;
+                font-size:\(px(11)); border-radius:3px; white-space:pre-wrap; }
+          code { font-family:Courier,monospace; font-size:\(px(11));
+                 background:\(p.codeBackground); }
           pre code { background:none; }
           img { max-width:100%; height:auto; }
-          table { border-collapse:collapse; width:100%; font-size:12px; }
-          td,th { border:1px solid #ddd; padding:4px; }
-          blockquote { margin:0; padding-left:10px; border-left:3px solid #ddd; color:#666; }
+          table { border-collapse:collapse; width:100%; font-size:\(px(12)); }
+          td,th { border:1px solid \(p.border); padding:4px; }
+          blockquote { margin:0; padding-left:10px; border-left:3px solid \(p.border);
+                       color:\(p.secondary); }
+          /* Shared by every screen that has to say "there is nothing here". */
+          .e { color:\(p.secondary); font-style:italic; }
           \(extraCSS)
         </style></head><body>\(fragment)</body></html>
         """
+    }
+
+    /// The size a document-relative point size lands on at the current text setting.
+    /// `CodeVC` is the only non-web consumer.
+    static func scaled(_ base: CGFloat) -> CGFloat {
+        return (base * Theme.scale).rounded()
     }
 }

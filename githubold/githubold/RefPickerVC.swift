@@ -10,8 +10,7 @@ final class RefPickerVC: UITableViewController {
     private var refs: [GitRef] = []
     private var kind = GitHubAPI.RefKind.branches
     private var picker: UISegmentedControl!
-    private var spinner: UIActivityIndicatorView!
-    private var emptyLabel: UILabel!
+    private var stateView: ListStateView!
 
     /// Factory on the inherited `init(style:)` — see the note in `TreeVC`: a custom
     /// designated initializer on a UITableViewController subclass over-releases on iOS 6.
@@ -34,20 +33,12 @@ final class RefPickerVC: UITableViewController {
         picker.addTarget(self, action: #selector(kindChanged), for: .valueChanged)
         navigationItem.titleView = picker
 
-        spinner = UIActivityIndicatorView(style: .gray)
-        spinner.center = CGPoint(x: view.bounds.midX, y: 60)
-        spinner.hidesWhenStopped = true
-        view.addSubview(spinner)
-
-        emptyLabel = UILabel()
-        emptyLabel.frame = tableView.bounds
-        emptyLabel.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        emptyLabel.textAlignment = .center
-        emptyLabel.textColor = UIColor.gray
-        emptyLabel.font = UIFont.systemFont(ofSize: 14)
-        emptyLabel.numberOfLines = 0
-        emptyLabel.isHidden = true
-        tableView.backgroundView = emptyLabel
+        stateView = ListStateView()
+        stateView.frame = tableView.bounds
+        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        stateView.onRetry = { [weak self] in self?.load() }
+        stateView.hide()
+        tableView.backgroundView = stateView
 
         load()
     }
@@ -60,8 +51,7 @@ final class RefPickerVC: UITableViewController {
     }
 
     private func load() {
-        spinner.startAnimating()
-        emptyLabel.isHidden = true
+        stateView.showLoading()
 
         // Captured so a slow response for a list the user has since switched away from
         // cannot repopulate the table.
@@ -69,25 +59,22 @@ final class RefPickerVC: UITableViewController {
 
         GitHubAPI.refs(fullName, kind: requested) { [weak self] result in
             guard let self = self else { return }
-            self.spinner.stopAnimating()
             guard requested == self.kind else { return }
 
             switch result {
             case .success(let list):
                 self.refs = list
                 self.tableView.reloadData()
-                self.showEmpty(list.isEmpty
-                    ? (requested == .tags ? "No tags." : "No branches.")
-                    : nil)
+                if list.isEmpty {
+                    self.stateView.show(message: requested == .tags ? "No tags." : "No branches.",
+                                        canRetry: false)
+                } else {
+                    self.stateView.hide()
+                }
             case .failure(let err):
-                self.showEmpty(err.localizedDescription)
+                self.stateView.show(message: err.localizedDescription, canRetry: true)
             }
         }
-    }
-
-    private func showEmpty(_ text: String?) {
-        emptyLabel.text = text
-        emptyLabel.isHidden = text == nil
     }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {

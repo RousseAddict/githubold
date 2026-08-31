@@ -9,8 +9,7 @@ final class TreeVC: UITableViewController {
     private var ref = ""
 
     private var entries: [TreeEntry] = []
-    private var spinner: UIActivityIndicatorView!
-    private var emptyLabel: UILabel!
+    private var stateView: ListStateView!
 
     /// Built by a factory on the *inherited* `init(style:)`, deliberately not by a custom
     /// designated initializer.
@@ -35,21 +34,12 @@ final class TreeVC: UITableViewController {
         title = path.isEmpty ? repo.name : (path as NSString).lastPathComponent
         tableView.rowHeight = 44
 
-        spinner = UIActivityIndicatorView(style: .gray)
-        emptyLabel = UILabel()
-
-        emptyLabel.frame = tableView.bounds
-        emptyLabel.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        emptyLabel.textAlignment = .center
-        emptyLabel.textColor = UIColor.gray
-        emptyLabel.font = UIFont.systemFont(ofSize: 14)
-        emptyLabel.numberOfLines = 0
-        emptyLabel.isHidden = true
-        tableView.backgroundView = emptyLabel
-
-        spinner.center = CGPoint(x: view.bounds.midX, y: 60)
-        spinner.hidesWhenStopped = true
-        view.addSubview(spinner)
+        stateView = ListStateView()
+        stateView.frame = tableView.bounds
+        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        stateView.onRetry = { [weak self] in self?.load() }
+        stateView.hide()
+        tableView.backgroundView = stateView
 
         // Only at the repo root. Each nested TreeVC captured the ref it was pushed with,
         // so switching at depth would leave every screen below it on the old ref.
@@ -77,20 +67,21 @@ final class TreeVC: UITableViewController {
 
     private func load() {
         CrashLogger.breadcrumb("TreeVC: load")
-        spinner.startAnimating()
+        if entries.isEmpty { stateView.showLoading() }
         GitHubAPI.contents(repo.fullName, path: path, ref: ref) { [weak self] result in
             guard let self = self else { return }
             CrashLogger.breadcrumb("TreeVC: response")
-            self.spinner.stopAnimating()
             switch result {
             case .success(let entries):
                 self.entries = entries
                 self.tableView.reloadData()
-                self.emptyLabel.isHidden = !entries.isEmpty
-                if entries.isEmpty { self.emptyLabel.text = "Empty directory." }
+                if entries.isEmpty {
+                    self.stateView.show(message: "Empty directory.", canRetry: false)
+                } else {
+                    self.stateView.hide()
+                }
             case .failure(let err):
-                self.emptyLabel.isHidden = false
-                self.emptyLabel.text = err.localizedDescription
+                self.stateView.show(message: err.localizedDescription, canRetry: true)
             }
         }
     }

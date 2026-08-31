@@ -1,13 +1,17 @@
 import UIKit
 
-/// Repo landing screen: header stats, a "Browse files" row, and the rendered README.
+/// Repo landing screen: a navigation bar of destinations, and the rendered README.
+///
+/// The description and the star/fork/issue counts are drawn *inside* the README document
+/// rather than in a fixed header. They used to occupy 130pt of a 460pt screen and never
+/// moved, which left the README reading through a slot; as part of the document they
+/// scroll away like any other prose.
 final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelegate {
 
     private let repo: Repo
     private let header = UIView()
     private let webView = UIWebView()
-    private let spinner = UIActivityIndicatorView(style: .gray)
-    private let statusLabel = UILabel()
+    private let stateView = ListStateView()
 
     /// Where README images are saved so the web view can load them over `file://`.
     /// Per-instance, because the same repo can be open twice in the nav stack.
@@ -16,6 +20,11 @@ final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelega
 
     /// Scroll position to put back after the re-render that adds the images.
     private var restoreOffset: CGPoint?
+
+    /// Last fragment handed to `render`, so a theme or text-size change can be redrawn
+    /// without refetching the README.
+    private var renderedFragment: String?
+    private var renderedRevision = -1
 
     init(repo: Repo) {
         self.repo = repo
@@ -46,22 +55,37 @@ final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelega
         webView.scalesPageToFit = false
         view.addSubview(webView)
 
-        spinner.center = CGPoint(x: view.bounds.midX, y: header.frame.maxY + 40)
-        spinner.hidesWhenStopped = true
-        view.addSubview(spinner)
+        // An opaque overlay on the web view — there is no table here to hang it off, and
+        // it has to cover whatever the web view last drew.
+        stateView.frame = webView.frame
+        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        stateView.onRetry = { [weak self] in self?.loadReadme() }
+        stateView.hide()
+        view.addSubview(stateView)
 
-        statusLabel.frame = CGRect(x: 20, y: header.frame.maxY + 30,
-                                   width: view.bounds.width - 40, height: 60)
-        statusLabel.autoresizingMask = [.flexibleWidth]
-        statusLabel.textAlignment = .center
-        statusLabel.textColor = UIColor.gray
-        statusLabel.font = UIFont.systemFont(ofSize: 14)
-        statusLabel.numberOfLines = 0
-        statusLabel.isHidden = true
-        view.addSubview(statusLabel)
-
+        applyTheme()
         loadReadme()
         loadStarState()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // `push` nils the delegate on the way out; without this, a link tapped after
+        // coming back would navigate inside the README pane instead of opening Safari.
+        webView.delegate = self
+        guard renderedRevision != Theme.revision else { return }
+        applyTheme()
+        if let fragment = renderedFragment { render(fragment) }
+    }
+
+    private func applyTheme() {
+        let background = Theme.color(Theme.palette.background)
+        view.backgroundColor = background
+        // Non-opaque so the themed colour shows during the load instead of a white flash
+        // before the body's own background paints.
+        webView.isOpaque = false
+        webView.backgroundColor = background
+        stateView.applyReadingTheme()
     }
 
     // MARK: - Star
@@ -108,6 +132,7 @@ final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelega
             case .success:
                 self.isStarred = starred
                 self.updateStarButton()
+                Toast.show(starred ? "Starred" : "Unstarred", from: self)
             case .failure(let err):
                 self.navigationItem.rightBarButtonItem?.isEnabled = true
                 Util.showError(err.localizedDescription)
@@ -115,74 +140,43 @@ final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelega
         }
     }
 
+    /// Four destinations in a momentary segmented control rather than four rounded-rect
+    /// buttons on two rows: it is one 44pt-tall strip instead of 68pt of controls, and
+    /// momentary means it reads as a row of buttons, not as a selected-state filter.
     private func buildHeader() {
-        let top: CGFloat = 0
-        header.frame = CGRect(x: 0, y: top, width: view.bounds.width, height: 130)
+        header.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: 40)
         header.autoresizingMask = [.flexibleWidth]
         header.backgroundColor = UIColor(white: 0.97, alpha: 1)
         view.addSubview(header)
 
-        let desc = UILabel(frame: CGRect(x: 12, y: 8, width: header.bounds.width - 24, height: 32))
-        desc.autoresizingMask = [.flexibleWidth]
-        desc.font = UIFont.systemFont(ofSize: 13)
-        desc.textColor = UIColor.darkGray
-        desc.numberOfLines = 2
-        desc.text = repo.description ?? repo.fullName
-        header.addSubview(desc)
+        // "Pull requests" is shortened to "Pulls" — the full title does not fit in a
+        // quarter of a 320pt screen and would truncate to an ellipsis.
+        let nav = UISegmentedControl(items: ["Files", "Issues", "Pulls", "Commits"])
+        nav.frame = CGRect(x: 12, y: 5, width: header.bounds.width - 24, height: 30)
+        nav.autoresizingMask = [.flexibleWidth]
+        nav.isMomentary = true
+        // Smaller than the 13pt default so four titles sit comfortably in a 30pt strip.
+        nav.setTitleTextAttributes(
+            [NSAttributedString.Key.font: UIFont.systemFont(ofSize: 11)], for: .normal)
+        nav.addTarget(self, action: #selector(navTapped(_:)), for: .valueChanged)
+        header.addSubview(nav)
+    }
 
-        let meta = UILabel(frame: CGRect(x: 12, y: 44, width: header.bounds.width - 24, height: 16))
-        meta.autoresizingMask = [.flexibleWidth]
-        meta.font = UIFont.systemFont(ofSize: 11)
-        meta.textColor = UIColor.gray
-        var parts: [String] = []
-        if let l = repo.language { parts.append(l) }
-        parts.append("\(Util.abbreviate(repo.stars)) stars")
-        parts.append("\(Util.abbreviate(repo.forks)) forks")
-        parts.append("\(repo.openIssues) issues")
-        meta.text = parts.joined(separator: "  ·  ")
-        header.addSubview(meta)
-
-        let browse = UIButton(type: .roundedRect)
-        browse.frame = CGRect(x: 12, y: 62, width: header.bounds.width - 24, height: 30)
-        browse.autoresizingMask = [.flexibleWidth]
-        browse.setTitle("Browse files (\(repo.defaultBranch))", for: .normal)
-        browse.addTarget(self, action: #selector(browseTapped), for: .touchUpInside)
-        header.addSubview(browse)
-
-        // Three across on a 320pt screen, so "Pull requests" is shortened to "Pulls" —
-        // the full title does not fit at this width and would truncate to an ellipsis.
-        let third = (header.bounds.width - 36) / 3
-        let titles = ["Issues", "Pulls", "Commits"]
-        let actions: [Selector] = [#selector(issuesTapped), #selector(pullsTapped),
-                                   #selector(commitsTapped)]
-        for i in 0..<3 {
-            let b = UIButton(type: .roundedRect)
-            b.frame = CGRect(x: 12 + CGFloat(i) * (third + 6), y: 96, width: third, height: 30)
-            b.autoresizingMask = [.flexibleWidth, .flexibleLeftMargin, .flexibleRightMargin]
-            b.setTitle(titles[i], for: .normal)
-            b.addTarget(self, action: actions[i], for: .touchUpInside)
-            header.addSubview(b)
+    @objc private func navTapped(_ sender: UISegmentedControl) {
+        switch sender.selectedSegmentIndex {
+        case 0:
+            CrashLogger.breadcrumb("tap: browse")
+            push { TreeVC.make(repo: self.repo, path: "", ref: self.repo.defaultBranch) }
+        case 1:
+            CrashLogger.breadcrumb("tap: issues")
+            push { IssueListVC.make(repo: self.repo, kind: .issues) }
+        case 2:
+            CrashLogger.breadcrumb("tap: pulls")
+            push { IssueListVC.make(repo: self.repo, kind: .pulls) }
+        default:
+            CrashLogger.breadcrumb("tap: commits")
+            push { CommitListVC.make(fullName: self.repo.fullName, ref: self.repo.defaultBranch) }
         }
-    }
-
-    @objc private func commitsTapped() {
-        CrashLogger.breadcrumb("tap: commits")
-        push { CommitListVC.make(fullName: self.repo.fullName, ref: self.repo.defaultBranch) }
-    }
-
-    @objc private func issuesTapped() {
-        CrashLogger.breadcrumb("tap: issues")
-        push { IssueListVC.make(repo: self.repo, kind: .issues) }
-    }
-
-    @objc private func pullsTapped() {
-        CrashLogger.breadcrumb("tap: pulls")
-        push { IssueListVC.make(repo: self.repo, kind: .pulls) }
-    }
-
-    @objc private func browseTapped() {
-        CrashLogger.breadcrumb("tap: browse")
-        push { TreeVC.make(repo: self.repo, path: "", ref: self.repo.defaultBranch) }
     }
 
     /// Every push out of this screen goes through here.
@@ -207,20 +201,22 @@ final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelega
     }
 
     private func loadReadme() {
-        spinner.startAnimating()
+        stateView.showLoading()
         GitHubAPI.readmeHTML(repo.fullName) { [weak self] result in
             guard let self = self else { return }
-            self.spinner.stopAnimating()
+            self.stateView.hide()
             switch result {
             case .success(let html):
                 self.render(html)
                 self.cacheImages(in: html)
             case .failure(let err):
-                self.statusLabel.isHidden = false
+                // A missing README is not a failure to recover from — the description and
+                // counts are still worth showing, so it renders as a document with a note
+                // where the README would be. Anything else gets the retry surface.
                 if case .notFound = err {
-                    self.statusLabel.text = "No README in this repository."
+                    self.render("<p class=\"e\">No README in this repository.</p>")
                 } else {
-                    self.statusLabel.text = err.localizedDescription
+                    self.stateView.show(message: err.localizedDescription, canRetry: true)
                 }
             }
         }
@@ -229,9 +225,39 @@ final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelega
     /// The base URL is the local image directory, so a relative `src` that survived
     /// stripping resolves to a `file://` path instead of reaching for the network. A remote
     /// base URL here would hand UIWebView a subresource fetch, which is the deadlock.
+    ///
+    /// The repo summary is prepended here rather than by the caller, so the `NSRange`s
+    /// `cacheImages` computed over the raw fragment stay valid for the re-render.
     private func render(_ fragment: String) {
-        webView.loadHTMLString(Util.htmlDocument(fragment),
-                               baseURL: URL(fileURLWithPath: imageDir, isDirectory: true))
+        renderedFragment = fragment
+        renderedRevision = Theme.revision
+        webView.loadHTMLString(
+            Util.htmlDocument(summaryHTML + fragment, extraCSS: RepoDetailVC.summaryCSS),
+            baseURL: URL(fileURLWithPath: imageDir, isDirectory: true))
+    }
+
+    private static var summaryCSS: String {
+        let p = Theme.palette
+        return """
+        .rs { margin: 0 0 16px 0; padding-bottom: 12px;
+              border-bottom: 1px solid \(p.border); }
+        .rs .d { margin: 0 0 6px 0; }
+        .rs .m { font-size: 0.8em; color: \(p.secondary); }
+        """
+    }
+
+    private var summaryHTML: String {
+        var parts: [String] = []
+        if let l = repo.language { parts.append(l) }
+        parts.append("\(Util.abbreviate(repo.stars)) stars")
+        parts.append("\(Util.abbreviate(repo.forks)) forks")
+        parts.append("\(repo.openIssues) issues")
+        parts.append(repo.defaultBranch)
+        return "<div class=\"rs\"><div class=\"d\">"
+            + Util.escapeHTML(repo.description ?? repo.fullName)
+            + "</div><div class=\"m\">"
+            + Util.escapeHTML(parts.joined(separator: "  ·  "))
+            + "</div></div>"
     }
 
     // MARK: - README images

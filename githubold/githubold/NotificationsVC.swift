@@ -13,8 +13,7 @@ final class NotificationsVC: UITableViewController, UIAlertViewDelegate {
     private var hasLoaded = false
 
     private var filter: UISegmentedControl!
-    private var spinner: UIActivityIndicatorView!
-    private var emptyLabel: UILabel!
+    private var stateView: ListStateView!
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -33,20 +32,12 @@ final class NotificationsVC: UITableViewController, UIAlertViewDelegate {
         refresh.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
         refreshControl = refresh
 
-        spinner = UIActivityIndicatorView(style: .gray)
-        spinner.center = CGPoint(x: view.bounds.midX, y: 60)
-        spinner.hidesWhenStopped = true
-        view.addSubview(spinner)
-
-        emptyLabel = UILabel()
-        emptyLabel.frame = tableView.bounds
-        emptyLabel.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        emptyLabel.textAlignment = .center
-        emptyLabel.textColor = UIColor.gray
-        emptyLabel.font = UIFont.systemFont(ofSize: 14)
-        emptyLabel.numberOfLines = 0
-        emptyLabel.isHidden = true
-        tableView.backgroundView = emptyLabel
+        stateView = ListStateView()
+        stateView.frame = tableView.bounds
+        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        stateView.onRetry = { [weak self] in self?.load() }
+        stateView.hide()
+        tableView.backgroundView = stateView
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -67,7 +58,9 @@ final class NotificationsVC: UITableViewController, UIAlertViewDelegate {
     private func load() {
         guard !isLoading else { return }
         isLoading = true
-        if !hasLoaded { spinner.startAnimating() }
+        // Only on the very first load: this screen reloads on every appearance, and
+        // swapping the list out for a spinner each time would flash on every back-swipe.
+        if !hasLoaded { stateView.showLoading() }
 
         // Captured so a response for a filter the user has since switched away from can't
         // repopulate the list — same stale-completion guard as the other list screens.
@@ -77,7 +70,6 @@ final class NotificationsVC: UITableViewController, UIAlertViewDelegate {
             guard let self = self else { return }
             self.isLoading = false
             self.hasLoaded = true
-            self.spinner.stopAnimating()
             self.refreshControl?.endRefreshing()
             guard requestedAll == self.showAll else { return }
 
@@ -85,18 +77,21 @@ final class NotificationsVC: UITableViewController, UIAlertViewDelegate {
             case .success(let list):
                 self.items = list
                 self.tableView.reloadData()
-                self.showEmpty(list.isEmpty
-                    ? (requestedAll ? "No notifications." : "Nothing unread.")
-                    : nil)
+                if list.isEmpty {
+                    self.stateView.show(
+                        message: requestedAll ? "No notifications." : "Nothing unread.",
+                        canRetry: false)
+                } else {
+                    self.stateView.hide()
+                }
             case .failure(let err):
-                self.showEmpty(self.items.isEmpty ? err.localizedDescription : nil)
+                // With rows already on screen the stale list is more use than an error,
+                // and the next appearance re-fetches anyway.
+                if self.items.isEmpty {
+                    self.stateView.show(message: err.localizedDescription, canRetry: true)
+                }
             }
         }
-    }
-
-    private func showEmpty(_ text: String?) {
-        emptyLabel.text = text
-        emptyLabel.isHidden = text == nil
     }
 
     // MARK: - Marking read
@@ -117,12 +112,13 @@ final class NotificationsVC: UITableViewController, UIAlertViewDelegate {
             case .success:
                 // GitHub answers 202 — the work is queued, so a refetch here could still
                 // return the old list. Clear locally and let the next appearance confirm.
+                Toast.show("All marked read", from: self)
                 if self.showAll {
                     self.load()
                 } else {
                     self.items = []
                     self.tableView.reloadData()
-                    self.showEmpty("Nothing unread.")
+                    self.stateView.show(message: "Nothing unread.", canRetry: false)
                 }
             case .failure(let err):
                 Util.showError(err.localizedDescription)
@@ -142,7 +138,7 @@ final class NotificationsVC: UITableViewController, UIAlertViewDelegate {
         } else {
             items.remove(at: indexPath.row)
             tableView.deleteRows(at: [indexPath], with: .automatic)
-            if items.isEmpty { showEmpty("Nothing unread.") }
+            if items.isEmpty { stateView.show(message: "Nothing unread.", canRetry: false) }
         }
     }
 

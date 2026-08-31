@@ -42,17 +42,19 @@ final class LoginVC: UIViewController, UITextFieldDelegate {
         view.addSubview(field)
         y += 44
 
-        pasteButton.frame = CGRect(x: 20, y: y, width: w, height: 36)
+        // 44pt tap targets: this is the first screen the app ever shows, and a missed tap
+        // here reads as the app not working at all.
+        pasteButton.frame = CGRect(x: 20, y: y, width: w, height: 44)
         pasteButton.setTitle("Paste from clipboard", for: .normal)
         pasteButton.addTarget(self, action: #selector(pasteTapped), for: .touchUpInside)
         view.addSubview(pasteButton)
-        y += 44
+        y += 52
 
-        signInButton.frame = CGRect(x: 20, y: y, width: w, height: 40)
+        signInButton.frame = CGRect(x: 20, y: y, width: w, height: 44)
         signInButton.setTitle("Sign in", for: .normal)
         signInButton.addTarget(self, action: #selector(signInTapped), for: .touchUpInside)
         view.addSubview(signInButton)
-        y += 48
+        y += 52
 
         spinner.frame = CGRect(x: 20, y: y, width: 20, height: 20)
         spinner.hidesWhenStopped = true

@@ -12,6 +12,7 @@ final class ProfileVC: UIViewController {
     private let statsLabel = UILabel()
     private let rateLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: .gray)
+    private var hasLoaded = false
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -52,11 +53,13 @@ final class ProfileVC: UIViewController {
         statsLabel.font = UIFont.systemFont(ofSize: 13)
         view.addSubview(statsLabel); y += 30
 
+        // 44pt: the minimum comfortable tap target, and these are the only two controls
+        // on the screen that are not in the nav bar.
         let starred = UIButton(type: .roundedRect)
-        starred.frame = CGRect(x: 20, y: y, width: w, height: 36)
+        starred.frame = CGRect(x: 20, y: y, width: w, height: 44)
         starred.setTitle("Starred repositories", for: .normal)
         starred.addTarget(self, action: #selector(starredTapped), for: .touchUpInside)
-        view.addSubview(starred); y += 44
+        view.addSubview(starred); y += 52
 
         rateLabel.frame = CGRect(x: 20, y: y, width: w, height: 18)
         rateLabel.font = UIFont.systemFont(ofSize: 11)
@@ -67,7 +70,7 @@ final class ProfileVC: UIViewController {
             title: "Settings", style: .plain, target: self, action: #selector(settingsTapped))
 
         let signOut = UIButton(type: .roundedRect)
-        signOut.frame = CGRect(x: 20, y: y, width: w, height: 36)
+        signOut.frame = CGRect(x: 20, y: y, width: w, height: 44)
         signOut.setTitleColor(UIColor.red, for: .normal)
         signOut.setTitle("Sign out", for: .normal)
         signOut.addTarget(self, action: #selector(signOutTapped), for: .touchUpInside)
@@ -76,30 +79,40 @@ final class ProfileVC: UIViewController {
         spinner.center = CGPoint(x: view.bounds.midX, y: 60)
         spinner.hidesWhenStopped = true
         view.addSubview(spinner)
-
-        load()
     }
 
+    /// Re-fetched on every appearance, not just once: the counts go stale as soon as the
+    /// user stars something, and a conditional GET that comes back 304 costs nothing
+    /// against the rate limit. The spinner is first-load only so a returning user does not
+    /// watch it every time.
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
         updateRateLabel()
+        load()
     }
 
     private func load() {
-        spinner.startAnimating()
+        if !hasLoaded { spinner.startAnimating() }
         GitHubAPI.currentUser { [weak self] result in
             guard let self = self else { return }
+            let wasLoaded = self.hasLoaded
             self.spinner.stopAnimating()
             switch result {
             case .success(let u):
+                self.hasLoaded = true
                 self.nameLabel.text = u.name ?? u.login
                 self.loginLabel.text = "@" + u.login
                 self.bioLabel.text = u.bio ?? ""
                 self.statsLabel.text = "\(u.publicRepos) repos  ·  \(u.followers) followers  ·  \(u.following) following"
-                self.loadAvatar(u.avatarURL)
+                // Only on first load: the URL does not change, and re-fetching would put
+                // an avatar-sized transfer behind the curl lock on every appearance.
+                if !wasLoaded { self.loadAvatar(u.avatarURL) }
             case .failure(let err):
-                self.nameLabel.text = "Could not load profile"
-                self.bioLabel.text = err.localizedDescription
+                // A failed refresh must not blank out a profile that is already on screen.
+                if !wasLoaded {
+                    self.nameLabel.text = "Could not load profile"
+                    self.bioLabel.text = err.localizedDescription
+                }
             }
             self.updateRateLabel()
         }

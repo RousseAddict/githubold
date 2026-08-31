@@ -1,0 +1,159 @@
+import UIKit
+
+/// Reading theme, text size, and the app-wide appearance proxy.
+///
+/// Cheap to add because the app has exactly two rendering chokepoints: `Util.htmlDocument`
+/// is the only CSS in the binary, and `CodeVC`/`Syntax` take a single font. Dynamic Type
+/// is iOS 7+, so the size is a manual multiplier rather than a system text style.
+enum Theme {
+
+    // MARK: - Stored settings
+
+    enum Mode: Int {
+        case light = 0
+        case sepia = 1
+        case night = 2
+
+        var name: String {
+            switch self {
+            case .light: return "Light"
+            case .sepia: return "Sepia"
+            case .night: return "Night"
+            }
+        }
+    }
+
+    private static let modeKey = "theme.mode"
+    private static let scaleKey = "theme.scalePercent"
+
+    /// Bumped on every change. A screen that has already drawn compares this in
+    /// `viewWillAppear` and redraws only when it has moved — no notification to register
+    /// for and nothing to unsubscribe from in `deinit`.
+    private(set) static var revision = 0
+
+    static var mode: Mode = Mode(rawValue: UserDefaults.standard.integer(forKey: modeKey)) ?? .light {
+        didSet {
+            UserDefaults.standard.set(mode.rawValue, forKey: modeKey)
+            revision += 1
+        }
+    }
+
+    /// Percent rather than a fraction: `UserDefaults.integer` returns 0 for a key that was
+    /// never written, which is unambiguous here — a 0% scale is not a legal value.
+    static let scaleChoices = [85, 100, 115, 130]
+
+    static var scalePercent: Int = {
+        let stored = UserDefaults.standard.integer(forKey: scaleKey)
+        return scaleChoices.contains(stored) ? stored : 100
+    }() {
+        didSet {
+            UserDefaults.standard.set(scalePercent, forKey: scaleKey)
+            revision += 1
+        }
+    }
+
+    static var scale: CGFloat { return CGFloat(scalePercent) / 100.0 }
+
+    static func scaleName(_ percent: Int) -> String {
+        switch percent {
+        case 85:  return "Small"
+        case 115: return "Large"
+        case 130: return "Larger"
+        default:  return "Normal"
+        }
+    }
+
+    // MARK: - Palette
+
+    /// Held as CSS hex strings because the web view is the primary consumer; `color(_:)`
+    /// derives the UIKit form for the code viewer so the two can never drift apart.
+    struct Palette {
+        let background: String
+        let text: String
+        let secondary: String
+        let link: String
+        let codeBackground: String
+        let border: String
+
+        let plain: String
+        let comment: String
+        let string: String
+        let keyword: String
+        let number: String
+        let gutter: String
+    }
+
+    private static let lightPalette = Palette(
+        background: "#FFFFFF", text: "#24292F", secondary: "#8A9199",
+        link: "#0969DA", codeBackground: "#F6F8FA", border: "#E1E4E8",
+        plain: "#24292F", comment: "#6A737D", string: "#032F62",
+        keyword: "#D73A49", number: "#005CC5", gutter: "#B0B8C0")
+
+    private static let sepiaPalette = Palette(
+        background: "#F4ECD8", text: "#3B3228", secondary: "#8A7A63",
+        link: "#8A5A2B", codeBackground: "#EAE0C8", border: "#DCCFB4",
+        plain: "#3B3228", comment: "#8A7A63", string: "#2A5A2A",
+        keyword: "#9B3535", number: "#7A4A12", gutter: "#B0A188")
+
+    private static let nightPalette = Palette(
+        background: "#1C1F24", text: "#C9D1D9", secondary: "#8B949E",
+        link: "#58A6FF", codeBackground: "#22272E", border: "#30363D",
+        plain: "#C9D1D9", comment: "#8B949E", string: "#A5D6FF",
+        keyword: "#FF7B72", number: "#79C0FF", gutter: "#6E7681")
+
+    static var palette: Palette {
+        switch mode {
+        case .light: return lightPalette
+        case .sepia: return sepiaPalette
+        case .night: return nightPalette
+        }
+    }
+
+    static func color(_ hex: String) -> UIColor {
+        let s = hex.hasPrefix("#") ? String(hex.dropFirst()) : hex
+        guard let v = UInt32(s, radix: 16) else { return UIColor.black }
+        return UIColor(red:   CGFloat((v >> 16) & 0xFF) / 255.0,
+                       green: CGFloat((v >> 8) & 0xFF) / 255.0,
+                       blue:  CGFloat(v & 0xFF) / 255.0,
+                       alpha: 1)
+    }
+
+    // MARK: - Appearance proxy
+
+    /// GitHub's own mark colour, and the blue it uses for links and controls. The bars stay
+    /// this dark in every reading mode — the theme is about the document, not the chrome.
+    private static let brand = color("#24292F")
+    private static let accent = color("#0969DA")
+
+    /// iOS 6 and 7 disagree about `tintColor` on a bar: on 6 it tints the bar itself, on 7
+    /// that became `barTintColor` and `tintColor` became the *button* colour. The check has
+    /// to be at runtime — the Xcode deployment target is 7.0, so `#available` is a constant
+    /// true here even though the binary is vtool-patched down to 6.0.
+    private static var isIOS7OrLater: Bool {
+        return UIDevice.current.systemVersion.compare("7.0", options: .numeric) != .orderedAscending
+    }
+
+    static func applyAppearance(to window: UIWindow) {
+        let nav = UINavigationBar.appearance()
+        nav.barStyle = .black          // also gives iOS 7 a light status bar over the dark bar
+        nav.titleTextAttributes = [NSAttributedString.Key.foregroundColor: UIColor.white]
+
+        if isIOS7OrLater {
+            nav.barTintColor = brand
+            nav.tintColor = UIColor.white
+            nav.isTranslucent = false
+            // Window tint is what iOS 7 buttons inherit; UIView.tintColor does not exist on
+            // iOS 6 and touching it there would be an unrecognized selector.
+            window.tintColor = accent
+            UITabBar.appearance().tintColor = accent
+        } else {
+            nav.tintColor = brand
+            // iOS 6's equivalent of a tab tint; the bar itself stays the system black.
+            UITabBar.appearance().selectedImageTintColor = accent
+        }
+
+        // UISegmentedControl has had its own `tintColor` since iOS 2, so this is safe on
+        // both — on iOS 7 it would inherit from the window anyway.
+        UISegmentedControl.appearance().tintColor = accent
+    }
+}

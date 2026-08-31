@@ -28,6 +28,9 @@
 		CU77E0042FD764260064ADE1 /* IssueListVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77E0032FD764260064ADE1 /* IssueListVC.swift */; };
 		CU77E0062FD764260064ADE1 /* IssueDetailVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77E0052FD764260064ADE1 /* IssueDetailVC.swift */; };
 		CU77ED022FD764260064ADE1 /* NotificationsVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED012FD764260064ADE1 /* NotificationsVC.swift */; };
+		CU77ED162FD764260064ADE1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED152FD764260064ADE1 /* Theme.swift */; };
+		CU77ED142FD764260064ADE1 /* Toast.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED132FD764260064ADE1 /* Toast.swift */; };
+		CU77ED122FD764260064ADE1 /* ListStateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED112FD764260064ADE1 /* ListStateView.swift */; };
 		CU77ED0C2FD764260064ADE1 /* SettingsVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED0B2FD764260064ADE1 /* SettingsVC.swift */; };
 		CU77ED0A2FD764260064ADE1 /* CommitListVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED092FD764260064ADE1 /* CommitListVC.swift */; };
 		CU77ED082FD764260064ADE1 /* RefPickerVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED072FD764260064ADE1 /* RefPickerVC.swift */; };
@@ -78,6 +81,9 @@
 		CU77E0032FD764260064ADE1 /* IssueListVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueListVC.swift; sourceTree = "<group>"; };
 		CU77E0052FD764260064ADE1 /* IssueDetailVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueDetailVC.swift; sourceTree = "<group>"; };
 		CU77ED012FD764260064ADE1 /* NotificationsVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NotificationsVC.swift"; sourceTree = "<group>"; };
+		CU77ED152FD764260064ADE1 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme.swift"; sourceTree = "<group>"; };
+		CU77ED132FD764260064ADE1 /* Toast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Toast.swift"; sourceTree = "<group>"; };
+		CU77ED112FD764260064ADE1 /* ListStateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ListStateView.swift"; sourceTree = "<group>"; };
 		CU77ED0B2FD764260064ADE1 /* SettingsVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsVC.swift"; sourceTree = "<group>"; };
 		CU77ED092FD764260064ADE1 /* CommitListVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CommitListVC.swift"; sourceTree = "<group>"; };
 		CU77ED072FD764260064ADE1 /* RefPickerVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RefPickerVC.swift"; sourceTree = "<group>"; };
@@ -180,6 +186,9 @@
 				A34362FE2FD764260064ADE1 /* AppDelegate.swift */,
 				CU77E0052FD764260064ADE1 /* IssueDetailVC.swift */,
 				CU77ED012FD764260064ADE1 /* NotificationsVC.swift */,
+				CU77ED152FD764260064ADE1 /* Theme.swift */,
+				CU77ED132FD764260064ADE1 /* Toast.swift */,
+				CU77ED112FD764260064ADE1 /* ListStateView.swift */,
 				CU77ED0B2FD764260064ADE1 /* SettingsVC.swift */,
 				CU77ED092FD764260064ADE1 /* CommitListVC.swift */,
 				CU77ED072FD764260064ADE1 /* RefPickerVC.swift */,
@@ -382,6 +391,9 @@
 				A34362FF2FD764260064ADE1 /* AppDelegate.swift in Sources */,
 				CU77E0062FD764260064ADE1 /* IssueDetailVC.swift in Sources */,
 				CU77ED022FD764260064ADE1 /* NotificationsVC.swift in Sources */,
+				CU77ED162FD764260064ADE1 /* Theme.swift in Sources */,
+				CU77ED142FD764260064ADE1 /* Toast.swift in Sources */,
+				CU77ED122FD764260064ADE1 /* ListStateView.swift in Sources */,
 				CU77ED0C2FD764260064ADE1 /* SettingsVC.swift in Sources */,
 				CU77ED0A2FD764260064ADE1 /* CommitListVC.swift in Sources */,
 				CU77ED082FD764260064ADE1 /* RefPickerVC.swift in Sources */,

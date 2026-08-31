@@ -16,7 +16,8 @@ final class CommitListVC: UITableViewController {
     private let perPage = 30
 
     private var footerSpinner: UIActivityIndicatorView!
-    private var emptyLabel: UILabel!
+    private var footerRetry: UIButton!
+    private var stateView: ListStateView!
 
     /// Factory on the inherited `init(style:)` — see the note on `TreeVC.make`.
     static func make(fullName: String, ref: String) -> CommitListVC {
@@ -35,20 +36,31 @@ final class CommitListVC: UITableViewController {
         footerSpinner.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 44)
         footerSpinner.hidesWhenStopped = true
 
-        emptyLabel = UILabel()
-        emptyLabel.frame = tableView.bounds
-        emptyLabel.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        emptyLabel.textAlignment = .center
-        emptyLabel.textColor = UIColor.gray
-        emptyLabel.font = UIFont.systemFont(ofSize: 14)
-        emptyLabel.numberOfLines = 0
-        emptyLabel.isHidden = true
-        tableView.backgroundView = emptyLabel
+        // The way back from a paging failure when rows are already on screen.
+        footerRetry = UIButton(type: .roundedRect)
+        footerRetry.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 54)
+        footerRetry.setTitle("Couldn't load more. Tap to retry.", for: .normal)
+        footerRetry.titleLabel?.font = UIFont.systemFont(ofSize: 13)
+        footerRetry.addTarget(self, action: #selector(retry), for: .touchUpInside)
+
+        stateView = ListStateView()
+        stateView.frame = tableView.bounds
+        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        stateView.onRetry = { [weak self] in self?.retry() }
+        stateView.hide()
+        tableView.backgroundView = stateView
 
         let refresh = UIRefreshControl()
         refresh.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
         refreshControl = refresh
 
+        loadNextPage()
+    }
+
+    /// Clears the stop-flag the failure set, then asks again.
+    @objc private func retry() {
+        canLoadMore = true
+        tableView.tableFooterView = nil
         loadNextPage()
     }
 
@@ -63,7 +75,10 @@ final class CommitListVC: UITableViewController {
     private func loadNextPage() {
         guard !isLoading, canLoadMore else { return }
         isLoading = true
-        if !commits.isEmpty {
+        tableView.tableFooterView = nil
+        if commits.isEmpty {
+            stateView.showLoading()
+        } else {
             tableView.tableFooterView = footerSpinner
             footerSpinner.startAnimating()
         }
@@ -84,17 +99,20 @@ final class CommitListVC: UITableViewController {
                 self.nextPage = requestedPage + 1
                 self.commits += batch
                 self.tableView.reloadData()
-                self.showEmpty(self.commits.isEmpty ? "No commits." : nil)
+                if self.commits.isEmpty {
+                    self.stateView.show(message: "No commits.", canRetry: false)
+                } else {
+                    self.stateView.hide()
+                }
             case .failure(let err):
                 self.canLoadMore = false
-                self.showEmpty(self.commits.isEmpty ? err.localizedDescription : nil)
+                if self.commits.isEmpty {
+                    self.stateView.show(message: err.localizedDescription, canRetry: true)
+                } else {
+                    self.tableView.tableFooterView = self.footerRetry
+                }
             }
         }
-    }
-
-    private func showEmpty(_ text: String?) {
-        emptyLabel.text = text
-        emptyLabel.isHidden = text == nil
     }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {

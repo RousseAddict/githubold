@@ -18,10 +18,12 @@ final class IssueDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDeleg
     private let branchLabel = UILabel()
     private let mergeButton = UIButton(type: .roundedRect)
     private let webView = UIWebView()
-    private let spinner = UIActivityIndicatorView(style: .gray)
-    private let statusLabel = UILabel()
+    private let stateView = ListStateView()
 
     private var comments: [Comment] = []
+    /// -1 until the thread has been rendered once; compared against `Theme.revision` to
+    /// redraw after a reading-theme change made while this screen was in the nav stack.
+    private var renderedRevision = -1
     /// Set while a tap on Merge is waiting on a refetch of `mergeable`, so the alert is
     /// raised once the answer arrives instead of the tap silently doing nothing.
     private var mergeAfterRefresh = false
@@ -49,21 +51,33 @@ final class IssueDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDeleg
         webView.scalesPageToFit = false
         view.addSubview(webView)
 
-        spinner.center = CGPoint(x: view.bounds.midX, y: header.frame.maxY + 40)
-        spinner.hidesWhenStopped = true
-        view.addSubview(spinner)
+        // An opaque overlay on the web view rather than a table backgroundView — there is
+        // no table here, and it has to cover whatever the web view last drew.
+        stateView.frame = webView.frame
+        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        stateView.onRetry = { [weak self] in self?.load() }
+        stateView.hide()
+        view.addSubview(stateView)
 
-        statusLabel.frame = CGRect(x: 20, y: header.frame.maxY + 30,
-                                   width: view.bounds.width - 40, height: 60)
-        statusLabel.autoresizingMask = [.flexibleWidth]
-        statusLabel.textAlignment = .center
-        statusLabel.textColor = UIColor.gray
-        statusLabel.font = UIFont.systemFont(ofSize: 14)
-        statusLabel.numberOfLines = 0
-        statusLabel.isHidden = true
-        view.addSubview(statusLabel)
-
+        applyTheme()
         load()
+    }
+
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard renderedRevision != Theme.revision else { return }
+        applyTheme()
+        // Only if the thread has already been drawn once — otherwise `load` is still in
+        // flight and will render on its own.
+        if renderedRevision != -1 { render() }
+    }
+
+    private func applyTheme() {
+        let background = Theme.color(Theme.palette.background)
+        view.backgroundColor = background
+        webView.isOpaque = false
+        webView.backgroundColor = background
+        stateView.applyReadingTheme()
     }
 
     /// The header is 20pt taller for a pull request, to carry the base ← head line. The
@@ -175,6 +189,7 @@ final class IssueDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDeleg
                 // appended to locally rather than refetched.
                 self.comments.append(comment)
                 self.render()
+                Toast.show("Comment posted", from: self)
             case .failure(let err):
                 Util.showError(err.localizedDescription)
             }
@@ -254,6 +269,7 @@ final class IssueDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDeleg
             case .success:
                 // The merge response carries only the resulting sha, so the PR is refetched
                 // to pick up merged/closed and redraw the header from real state.
+                Toast.show("Merged", from: self)
                 self.refreshIssue()
             case .failure(let err):
                 // 405 (not mergeable) and 409 (head moved) arrive as .http carrying
@@ -283,6 +299,7 @@ final class IssueDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDeleg
             case .success(let updated):
                 self.issue = updated
                 self.applyIssue()
+                Toast.show(updated.isClosed ? "Closed" : "Reopened", from: self)
             case .failure(let err):
                 Util.showError(err.localizedDescription)
             }
@@ -293,7 +310,7 @@ final class IssueDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDeleg
     /// behind one lock anyway (this static OpenSSL has no threading callbacks), so firing
     /// both at once would only queue them while making the failure paths harder to follow.
     private func load() {
-        spinner.startAnimating()
+        stateView.showLoading()
         GitHubAPI.issue(repoFullName, number: issue.number, kind: issue.isPullRequest ? .pulls : .issues) { [weak self] result in
             guard let self = self else { return }
             switch result {
@@ -302,18 +319,16 @@ final class IssueDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDeleg
                 self.applyIssue()
                 self.loadComments()
             case .failure(let err):
-                self.spinner.stopAnimating()
-                self.statusLabel.isHidden = false
-                self.statusLabel.text = err.localizedDescription
+                self.stateView.show(message: err.localizedDescription, canRetry: true)
             }
         }
     }
 
     private func loadComments() {
-        guard issue.commentCount > 0 else { spinner.stopAnimating(); render(); return }
+        guard issue.commentCount > 0 else { stateView.hide(); render(); return }
         GitHubAPI.issueComments(repoFullName, number: issue.number) { [weak self] result in
             guard let self = self else { return }
-            self.spinner.stopAnimating()
+            self.stateView.hide()
             // A failure here is not fatal — show the body and say the thread is missing.
             if case .success(let list) = result { self.comments = list }
             self.render()
@@ -337,13 +352,14 @@ final class IssueDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDeleg
             html += "<p class=\"e\">Couldn't load the \(issue.commentCount) comments.</p>"
         }
 
+        let p = Theme.palette
         let css = """
-        .c { border:1px solid #e0e0e0; border-radius:4px; margin-bottom:12px; }
-        .c .h { background:#f2f4f6; border-bottom:1px solid #e0e0e0; padding:5px 8px;
-                font-size:11px; color:#555; }
+        .c { border:1px solid \(p.border); border-radius:4px; margin-bottom:12px; }
+        .c .h { background:\(p.codeBackground); border-bottom:1px solid \(p.border);
+                padding:5px 8px; font-size:0.8em; color:\(p.secondary); }
         .c > *:not(.h) { margin-left:8px; margin-right:8px; }
-        .e { color:#999; font-style:italic; }
         """
+        renderedRevision = Theme.revision
         webView.loadHTMLString(Util.htmlDocument(html, extraCSS: css),
                                baseURL: URL(string: "https://github.com/"))
     }

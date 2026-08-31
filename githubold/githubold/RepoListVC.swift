@@ -33,7 +33,8 @@ final class RepoListVC: UITableViewController {
     private let perPage = 30
 
     private let footerSpinner = UIActivityIndicatorView(style: .gray)
-    private let emptyLabel = UILabel()
+    private let footerRetry = UIButton(type: .roundedRect)
+    private let stateView = ListStateView()
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -48,16 +49,27 @@ final class RepoListVC: UITableViewController {
         footerSpinner.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 44)
         footerSpinner.hidesWhenStopped = true
 
-        emptyLabel.frame = tableView.bounds
-        emptyLabel.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        emptyLabel.textAlignment = .center
-        emptyLabel.textColor = UIColor.gray
-        emptyLabel.font = UIFont.systemFont(ofSize: 14)
-        emptyLabel.numberOfLines = 0
-        emptyLabel.isHidden = true
-        tableView.backgroundView = emptyLabel
+        // Paging failures used to stop the list dead: `canLoadMore` went false and nothing
+        // ever asked again. This is the way back for the case where rows are on screen.
+        footerRetry.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 54)
+        footerRetry.setTitle("Couldn't load more. Tap to retry.", for: .normal)
+        footerRetry.titleLabel?.font = UIFont.systemFont(ofSize: 13)
+        footerRetry.addTarget(self, action: #selector(retry), for: .touchUpInside)
+
+        stateView.frame = tableView.bounds
+        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        stateView.onRetry = { [weak self] in self?.retry() }
+        stateView.hide()
+        tableView.backgroundView = stateView
 
         if repos.isEmpty { loadNextPage() }
+    }
+
+    /// Clears the stop-flag the failure set, then asks again.
+    @objc private func retry() {
+        canLoadMore = true
+        tableView.tableFooterView = nil
+        loadNextPage()
     }
 
     @objc private func pullToRefresh() {
@@ -78,8 +90,12 @@ final class RepoListVC: UITableViewController {
     private func loadNextPage() {
         guard !isLoading, canLoadMore else { return }
         isLoading = true
-        emptyLabel.isHidden = true
-        if !repos.isEmpty {
+        tableView.tableFooterView = nil
+        // The first page is the slow one, and it used to show nothing at all — a blank
+        // white screen that reads exactly like a broken app.
+        if repos.isEmpty {
+            stateView.showLoading()
+        } else {
             tableView.tableFooterView = footerSpinner
             footerSpinner.startAnimating()
         }
@@ -113,10 +129,14 @@ final class RepoListVC: UITableViewController {
                 self.repos.append(contentsOf: newRepos)
                 self.nextPage = page + 1
                 self.tableView.reloadData()
-                self.updateEmptyState(error: nil)
+                self.updateEmptyState()
             case .failure(let err):
                 self.canLoadMore = false
-                self.updateEmptyState(error: err)
+                if self.repos.isEmpty {
+                    self.stateView.show(message: err.localizedDescription, canRetry: true)
+                } else {
+                    self.tableView.tableFooterView = self.footerRetry
+                }
             }
         }
 
@@ -135,18 +155,17 @@ final class RepoListVC: UITableViewController {
         }
     }
 
-    private func updateEmptyState(error: GitHubError?) {
-        guard repos.isEmpty else { emptyLabel.isHidden = true; return }
-        emptyLabel.isHidden = false
-        if let error = error {
-            emptyLabel.text = error.localizedDescription
-        } else {
-            switch source {
-            case .mine:    emptyLabel.text = "No repositories."
-            case .starred: emptyLabel.text = "Nothing starred yet."
-            case .search(let q): emptyLabel.text = q.isEmpty ? "Type to search." : "No results for \(q)."
-            }
+    /// Only the "the server said there is nothing" cases — failures are handled where they
+    /// arrive, because those are the ones that get a retry button.
+    private func updateEmptyState() {
+        guard repos.isEmpty else { stateView.hide(); return }
+        let text: String
+        switch source {
+        case .mine:    text = "No repositories."
+        case .starred: text = "Nothing starred yet."
+        case .search(let q): text = q.isEmpty ? "Type to search." : "No results for \(q)."
         }
+        stateView.show(message: text, canRetry: false)
     }
 
     // MARK: - Table

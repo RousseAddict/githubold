@@ -11,18 +11,25 @@ final class CodeVC: UIViewController {
     /// Display ceiling. GitHub's contents API independently refuses files over 1 MB.
     private static let maxFileBytes = 512 * 1024
 
-    private static let font: UIFont =
-        UIFont(name: "Menlo-Regular", size: 11)
-        ?? UIFont(name: "Courier", size: 11)
-        ?? UIFont.systemFont(ofSize: 11)
+    /// The one font in the code viewer, so the text-size setting has a single place to
+    /// apply. Rebuilt per render rather than stored — the size is a runtime setting.
+    private static var font: UIFont {
+        let size = Util.scaled(11)
+        return UIFont(name: "Menlo-Regular", size: size)
+            ?? UIFont(name: "Courier", size: size)
+            ?? UIFont.systemFont(ofSize: size)
+    }
 
     private let repo: Repo
     private let entry: TreeEntry
     private let ref: String
 
     private let textView = UITextView()
-    private let spinner = UIActivityIndicatorView(style: .gray)
-    private let statusLabel = UILabel()
+    private let stateView = ListStateView()
+
+    /// Kept so a theme or text-size change can re-highlight without a second round trip.
+    private var source: String?
+    private var renderedRevision = -1
 
     init(repo: Repo, entry: TreeEntry, ref: String) {
         self.repo = repo
@@ -36,44 +43,53 @@ final class CodeVC: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = entry.name
-        view.backgroundColor = UIColor.white
 
         textView.frame = view.bounds
         textView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         textView.isEditable = false
-        textView.backgroundColor = UIColor.white
         textView.alwaysBounceVertical = true
         // Link/phone detection would walk the whole document for no benefit in source.
         textView.dataDetectorTypes = []
         view.addSubview(textView)
 
-        spinner.center = CGPoint(x: view.bounds.midX, y: 60)
-        spinner.hidesWhenStopped = true
-        view.addSubview(spinner)
+        stateView.frame = view.bounds
+        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        stateView.onRetry = { [weak self] in self?.load() }
+        stateView.hide()
+        view.addSubview(stateView)
 
-        statusLabel.frame = CGRect(x: 20, y: 90, width: view.bounds.width - 40, height: 80)
-        statusLabel.autoresizingMask = [.flexibleWidth]
-        statusLabel.textAlignment = .center
-        statusLabel.textColor = UIColor.gray
-        statusLabel.font = UIFont.systemFont(ofSize: 14)
-        statusLabel.numberOfLines = 0
-        statusLabel.isHidden = true
-        view.addSubview(statusLabel)
-
+        applyTheme()
         load()
+    }
+
+    /// Re-highlights when the reading theme or text size changed while this screen sat in
+    /// the nav stack. `Theme.revision` is compared rather than observed, so there is no
+    /// notification registration to unwind.
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard renderedRevision != Theme.revision else { return }
+        applyTheme()
+        if let source = source { highlight(source) }
+    }
+
+    private func applyTheme() {
+        let background = Theme.color(Theme.palette.background)
+        view.backgroundColor = background
+        textView.backgroundColor = background
+        stateView.applyReadingTheme()
     }
 
     private func load() {
         guard entry.size <= CodeVC.maxFileBytes else {
-            show("\(Util.byteSize(entry.size)) is too large to display on this device.")
+            show("\(Util.byteSize(entry.size)) is too large to display on this device.",
+                 canRetry: false)
             return
         }
-        spinner.startAnimating()
+        stateView.showLoading()
         GitHubAPI.fileRaw(repo.fullName, path: entry.path, ref: ref) { [weak self] result in
             guard let self = self else { return }
-            self.spinner.stopAnimating()
             switch result {
-            case .failure(let err): self.show(err.localizedDescription)
+            case .failure(let err): self.show(err.localizedDescription, canRetry: true)
             case .success(let data): self.render(data)
             }
         }
@@ -84,15 +100,15 @@ final class CodeVC: UIViewController {
         // failed UTF-8 decoding catches the rest. Neither warrants a real MIME sniff.
         guard !data.prefix(8192).contains(0),
               let source = String(data: data, encoding: .utf8) else {
-            show("Binary file — \(Util.byteSize(data.count)) — can't be displayed.")
+            show("Binary file — \(Util.byteSize(data.count)) — can't be displayed.",
+                 canRetry: false)
             return
         }
+        stateView.hide()
+        self.source = source
+        let result = highlight(source)
 
-        let result = Syntax.render(source: source, filename: entry.name, font: CodeVC.font)
-        textView.attributedText = result.text
-        textView.contentOffset = CGPoint.zero
-
-        if let total = result.truncatedAt {
+        if let total = result {
             let a = UIAlertView(title: entry.name,
                                 message: "Showing the first 8000 of \(total) lines.",
                                 delegate: nil, cancelButtonTitle: "OK")
@@ -100,9 +116,19 @@ final class CodeVC: UIViewController {
         }
     }
 
-    private func show(_ message: String) {
-        statusLabel.isHidden = false
-        statusLabel.text = message
-        textView.isHidden = true
+    /// Returns the untruncated line count when the file had to be cut short.
+    @discardableResult
+    private func highlight(_ source: String) -> Int? {
+        let result = Syntax.render(source: source, filename: entry.name, font: CodeVC.font)
+        textView.attributedText = result.text
+        textView.contentOffset = CGPoint.zero
+        renderedRevision = Theme.revision
+        return result.truncatedAt
+    }
+
+    /// "Too large" and "binary" are facts about the file, not failures — retrying either
+    /// would fetch the same bytes and reach the same conclusion.
+    private func show(_ message: String, canRetry: Bool) {
+        stateView.show(message: message, canRetry: canRetry)
     }
 }

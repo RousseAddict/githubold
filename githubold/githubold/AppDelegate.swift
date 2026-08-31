@@ -15,6 +15,10 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         let w = UIWindow(frame: UIScreen.main.bounds)
         window = w
 
+        // Before any view controller exists: an appearance proxy only applies to views
+        // created after it is set.
+        Theme.applyAppearance(to: w)
+
         // A crash recorded by the previous run is shown before anything else, so a
         // crash-on-launch loop stays diagnosable and escapable instead of just
         // bouncing back to the home screen.

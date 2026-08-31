@@ -8,13 +8,29 @@ import UIKit
 /// and needs no index conversion.
 enum Syntax {
 
-    // GitHub's light theme, so the code pane matches the rendered README pane.
-    private static let plainColor   = UIColor(red: 0.14, green: 0.16, blue: 0.18, alpha: 1)
-    private static let commentColor = UIColor(red: 0.42, green: 0.45, blue: 0.49, alpha: 1)
-    private static let stringColor  = UIColor(red: 0.01, green: 0.18, blue: 0.38, alpha: 1)
-    private static let keywordColor = UIColor(red: 0.84, green: 0.23, blue: 0.29, alpha: 1)
-    private static let numberColor  = UIColor(red: 0.00, green: 0.36, blue: 0.77, alpha: 1)
-    private static let gutterColor  = UIColor(white: 0.62, alpha: 1)
+    /// Token colours for the current reading theme, so the code pane matches the rendered
+    /// README pane in all three modes.
+    ///
+    /// Cached against `Theme.revision` rather than read per span: the scanner touches these
+    /// once per token and the gutter loop once per line, and re-parsing a hex string 8000
+    /// times is exactly the kind of thing an A5 notices.
+    private struct Colors {
+        let plain, comment, string, keyword, number, gutter: UIColor
+    }
+
+    private static var cachedColors: Colors?
+    private static var cachedRevision = -1
+
+    private static var colors: Colors {
+        if let c = cachedColors, cachedRevision == Theme.revision { return c }
+        let p = Theme.palette
+        let c = Colors(plain: Theme.color(p.plain), comment: Theme.color(p.comment),
+                       string: Theme.color(p.string), keyword: Theme.color(p.keyword),
+                       number: Theme.color(p.number), gutter: Theme.color(p.gutter))
+        cachedColors = c
+        cachedRevision = Theme.revision
+        return c
+    }
 
     /// Lines past this are dropped. iOS 6 predates TextKit, and it is that older text
     /// engine — not the tokenizer — that stalls on very long documents.
@@ -146,9 +162,10 @@ enum Syntax {
         }
 
         let ns = display as NSString
+        let theme = colors
         let attr = NSMutableAttributedString(string: display, attributes: [
             NSAttributedString.Key.font: font,
-            NSAttributedString.Key.foregroundColor: plainColor,
+            NSAttributedString.Key.foregroundColor: theme.plain,
         ])
 
         if let lang = language(for: filename), ns.length <= maxHighlightLength {
@@ -159,7 +176,7 @@ enum Syntax {
         // Applied last so it wins: the tokenizer sees the gutter digits as numbers, and
         // a block comment spanning lines swallows the gutters in between.
         for g in gutters {
-            attr.addAttribute(.foregroundColor, value: gutterColor, range: g)
+            attr.addAttribute(.foregroundColor, value: theme.gutter, range: g)
         }
         return (attr, truncatedAt)
     }
@@ -189,6 +206,7 @@ enum Syntax {
 
     private static func scan(_ ns: NSString, _ lang: Language) -> [(NSRange, UIColor)] {
         let n = ns.length
+        let theme = colors
         var c = [UInt16](repeating: 0, count: n)
         ns.getCharacters(&c, range: NSRange(location: 0, length: n))
 
@@ -205,7 +223,7 @@ enum Syntax {
                 i += open.count
                 while i < n && !matches(c, i, close) { i += 1 }
                 if i < n { i += close.count } else { i = n }
-                spans.append((NSRange(location: start, length: i - start), commentColor))
+                spans.append((NSRange(location: start, length: i - start), theme.comment))
                 continue
             }
 
@@ -214,7 +232,7 @@ enum Syntax {
             for lc in lang.lineComments where matches(c, i, lc) {
                 let start = i
                 while i < n && c[i] != 10 { i += 1 }
-                spans.append((NSRange(location: start, length: i - start), commentColor))
+                spans.append((NSRange(location: start, length: i - start), theme.comment))
                 matchedLineComment = true
                 break
             }
@@ -226,7 +244,7 @@ enum Syntax {
                 i += 3
                 while i < n && !matches(c, i, triple) { i += 1 }
                 if i < n { i += 3 } else { i = n }
-                spans.append((NSRange(location: start, length: i - start), stringColor))
+                spans.append((NSRange(location: start, length: i - start), theme.string))
                 continue
             }
 
@@ -244,7 +262,7 @@ enum Syntax {
                     i += 1
                 }
                 if i > n { i = n }
-                spans.append((NSRange(location: start, length: min(i, n) - start), stringColor))
+                spans.append((NSRange(location: start, length: min(i, n) - start), theme.string))
                 continue
             }
 
@@ -253,7 +271,7 @@ enum Syntax {
                 let start = i
                 i += 1
                 while i < n && isIdentPart(c[i]) { i += 1 }
-                spans.append((NSRange(location: start, length: i - start), keywordColor))
+                spans.append((NSRange(location: start, length: i - start), theme.keyword))
                 continue
             }
 
@@ -263,7 +281,7 @@ enum Syntax {
                 while i < n && isIdentPart(c[i]) { i += 1 }
                 let word = ns.substring(with: NSRange(location: start, length: i - start))
                 if lang.keywords.contains(word) {
-                    spans.append((NSRange(location: start, length: i - start), keywordColor))
+                    spans.append((NSRange(location: start, length: i - start), theme.keyword))
                 }
                 continue
             }
@@ -272,7 +290,7 @@ enum Syntax {
             if isDigit(ch) {
                 let start = i
                 while i < n && isNumberPart(c[i]) { i += 1 }
-                spans.append((NSRange(location: start, length: i - start), numberColor))
+                spans.append((NSRange(location: start, length: i - start), theme.number))
                 continue
             }
 
