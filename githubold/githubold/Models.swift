@@ -140,6 +140,89 @@ struct Commit {
     }
 }
 
+/// One GitHub Actions workflow run.
+///
+/// `status` is where the run is (queued / in_progress / completed / waiting …) and
+/// `conclusion` is how it ended — null until it has. `outcome` collapses the pair into the
+/// one word a row actually wants to show.
+///
+/// Run ids here are past 3.3e10, well beyond a 32-bit `Int`; see the note at the top of
+/// this file. Nothing needs them, so nothing parses them.
+struct WorkflowRun {
+    let name: String
+    let status: String
+    let conclusion: String?
+    let branch: String
+    let event: String
+    let runNumber: Int
+    let createdAt: Date?
+
+    var isFinished: Bool { return status == "completed" }
+
+    /// Symbol and word for the row. Deliberately not colour-only: a segmented-control
+    /// title is tinted by the OS on iOS 7 and would drop any colour applied here.
+    var outcome: String {
+        guard isFinished else { return status == "queued" ? "queued" : "running" }
+        return conclusion ?? "done"
+    }
+
+    var symbol: String {
+        guard isFinished else { return "\u{25CB}" }        // ○ still going
+        switch conclusion ?? "" {
+        case "success":            return "\u{2713}"       // ✓
+        case "skipped", "neutral": return "\u{2013}"       // –
+        case "cancelled":          return "\u{2298}"       // ⊘
+        default:                   return "\u{2717}"       // ✗ failure, timed_out, …
+        }
+    }
+
+    init?(json: [String: Any]) {
+        guard let status = json["status"] as? String else { return nil }
+        self.status = status
+        self.conclusion = json["conclusion"] as? String
+
+        // `display_title` is the commit subject that triggered the run and is the more
+        // useful label; `name` is the workflow's own name and is the fallback.
+        self.name = (json["display_title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            ?? (json["name"] as? String) ?? "Workflow run"
+
+        self.branch = (json["head_branch"] as? String) ?? ""
+        self.event = (json["event"] as? String) ?? ""
+        // Run numbers are per-workflow counters and stay small, but they arrive as
+        // NSNumber like everything else — read as Int64 and clamp rather than risk the
+        // 32-bit cast returning nil on a long-lived repo.
+        let n = (json["run_number"] as? NSNumber)?.int64Value ?? 0
+        self.runNumber = Int(min(n, Int64(Int32.max)))
+        self.createdAt = Util.date(from: json["created_at"] as? String)
+    }
+}
+
+/// One workflow definition, as listed by /actions/workflows.
+///
+/// The id is the exception to the no-ids rule at the top of this file — dispatching needs
+/// it in the URL. It is therefore `Int64`, read via `NSNumber.int64Value`, and interpolated
+/// as-is; today's values are around 2e8 but nothing guarantees they stay under 32 bits.
+///
+/// The listing does **not** say whether a workflow has an `on: workflow_dispatch` trigger —
+/// that lives in the YAML. Finding out means asking: a dispatch against a workflow without
+/// one comes back 422 with GitHub explaining exactly that.
+struct Workflow {
+    let id: Int64
+    let name: String
+    let state: String
+
+    var isActive: Bool { return state == "active" }
+
+    init?(json: [String: Any]) {
+        guard let id = (json["id"] as? NSNumber)?.int64Value,
+              let name = json["name"] as? String
+        else { return nil }
+        self.id = id
+        self.name = name
+        self.state = (json["state"] as? String) ?? ""
+    }
+}
+
 /// One issue label. GitHub sends the colour as a bare 6-digit hex string with no "#".
 struct Label {
     let name: String

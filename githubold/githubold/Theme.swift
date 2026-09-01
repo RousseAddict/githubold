@@ -129,14 +129,33 @@ enum Theme {
     /// that became `barTintColor` and `tintColor` became the *button* colour. The check has
     /// to be at runtime — the Xcode deployment target is 7.0, so `#available` is a constant
     /// true here even though the binary is vtool-patched down to 6.0.
-    private static var isIOS7OrLater: Bool {
+    static var isIOS7OrLater: Bool {
         return UIDevice.current.systemVersion.compare("7.0", options: .numeric) != .orderedAscending
     }
+
+    /// The iOS 6 spelling of a text-attribute key, read out of UIKit at runtime.
+    ///
+    /// `UITextAttributeFont` and friends are still real exported symbols, but Swift refuses
+    /// to import anything deprecated before iOS 7 — and hardcoding their string values would
+    /// be a guess. `dlsym` against the already-loaded image returns the constant itself.
+    /// `RTLD_DEFAULT` is the pseudo-handle for the global scope, so there is nothing to open
+    /// or close.
+    private static func legacyKey(_ symbol: String) -> NSAttributedString.Key? {
+        let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+        guard let sym = dlsym(rtldDefault, symbol),
+              let value = sym.assumingMemoryBound(to: Unmanaged<NSString>?.self).pointee
+        else { return nil }
+        return NSAttributedString.Key(rawValue: value.takeUnretainedValue() as String)
+    }
+
+    private static let legacyFontKey = legacyKey("UITextAttributeFont")
+    private static let legacyColorKey = legacyKey("UITextAttributeTextColor")
 
     static func applyAppearance(to window: UIWindow) {
         let nav = UINavigationBar.appearance()
         nav.barStyle = .black          // also gives iOS 7 a light status bar over the dark bar
-        nav.titleTextAttributes = [NSAttributedString.Key.foregroundColor: UIColor.white]
+        nav.titleTextAttributes = titleAttributes(font: UIFont.boldSystemFont(ofSize: 17),
+                                                  color: UIColor.white)
 
         if isIOS7OrLater {
             nav.barTintColor = brand
@@ -155,5 +174,41 @@ enum Theme {
         // UISegmentedControl has had its own `tintColor` since iOS 2, so this is safe on
         // both — on iOS 7 it would inherit from the window anyway.
         UISegmentedControl.appearance().tintColor = accent
+    }
+
+    /// Title attributes for a bar or segment title, in the form the running OS reads.
+    ///
+    /// This is not cosmetic pedantry: `setTitleTextAttributes` only learned the
+    /// `NSAttributedString` keys in iOS 7. On iOS 6 it reads the `UITextAttribute*` keys and
+    /// silently ignores everything else — which is why the segment font here appeared to do
+    /// nothing at 11pt and again at 9pt. Both keys are supplied; each OS ignores the one it
+    /// does not recognise, and an unknown key is harmless to either.
+    static func titleAttributes(font: UIFont, color: UIColor? = nil) -> [NSAttributedString.Key: Any] {
+        var attrs: [NSAttributedString.Key: Any] = [NSAttributedString.Key.font: font]
+        if let k = legacyFontKey { attrs[k] = font }
+        if let color = color {
+            attrs[NSAttributedString.Key.foregroundColor] = color
+            if let k = legacyColorKey { attrs[k] = color }
+        }
+        return attrs
+    }
+
+    /// Matches a search bar to the nav bar above it. Applied per instance rather than
+    /// through `UISearchBar.appearance()`: there is one search bar in the app, and the
+    /// proxy would also catch any bar UIKit builds inside a system controller.
+    ///
+    /// Same iOS 6/7 split as the nav bar. `barStyle` is deliberately not set here — unlike
+    /// `UINavigationBar` it is not reliably honoured on a search bar across both versions,
+    /// and the bar colour alone is what was asked for.
+    static func applyBarStyle(to searchBar: UISearchBar) {
+        if isIOS7OrLater {
+            searchBar.barTintColor = brand
+            // Otherwise Cancel inherits the window's accent blue, which is thin against
+            // this background. The field itself stays light, so its text is unaffected.
+            searchBar.tintColor = UIColor.white
+            searchBar.isTranslucent = false
+        } else {
+            searchBar.tintColor = brand
+        }
     }
 }

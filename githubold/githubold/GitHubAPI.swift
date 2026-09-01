@@ -303,6 +303,66 @@ enum GitHubAPI {
         }
     }
 
+    // MARK: - Actions
+
+    /// Recent workflow runs, newest first.
+    ///
+    /// Reading these needs `actions:read`, which a classic PAT's `repo` scope already
+    /// covers — so no extra scope to ask the user for. Repos with Actions switched off
+    /// answer 404 rather than an empty list, and repos that simply never ran anything
+    /// answer 200 with `total_count: 0`; both mean "nothing to show" to a caller.
+    static func workflowRuns(_ fullName: String, page: Int = 1, perPage: Int = 30,
+                             completion: @escaping (Result<[WorkflowRun], GitHubError>) -> Void) {
+        let p = "/repos/\(fullName)/actions/runs?per_page=\(perPage)&page=\(page)"
+        requestJSONObject(p) { result in
+            switch result {
+            case .failure(.notFound): completion(.success([]))
+            case .failure(let e):     completion(.failure(e))
+            case .success(let d):
+                // Unlike the list endpoints this one wraps its array in an envelope.
+                guard let arr = d["workflow_runs"] as? [[String: Any]] else {
+                    completion(.failure(.badJSON)); return
+                }
+                completion(.success(arr.compactMap(WorkflowRun.init(json:))))
+            }
+        }
+    }
+
+    /// The repo's workflow definitions. One page of 100 and no paging — a repo with more
+    /// than 100 workflows is not one anybody picks from a list.
+    static func workflows(_ fullName: String,
+                          completion: @escaping (Result<[Workflow], GitHubError>) -> Void) {
+        requestJSONObject("/repos/\(fullName)/actions/workflows?per_page=100") { result in
+            switch result {
+            case .failure(.notFound): completion(.success([]))
+            case .failure(let e):     completion(.failure(e))
+            case .success(let d):
+                guard let arr = d["workflows"] as? [[String: Any]] else {
+                    completion(.failure(.badJSON)); return
+                }
+                completion(.success(arr.compactMap(Workflow.init(json:))))
+            }
+        }
+    }
+
+    /// Manually starts a workflow against `ref`. GitHub answers 204 and queues the run, so
+    /// it will not be in the runs list on the very next GET.
+    ///
+    /// Needs `actions:write`, which a classic PAT's `repo` scope covers. A workflow with no
+    /// `on: workflow_dispatch` trigger answers 422, which `request` already forwards as
+    /// `.http(422, message)` carrying GitHub's own wording — clearer than anything invented
+    /// here, and the only way to find out short of parsing the YAML.
+    static func dispatchWorkflow(_ fullName: String, workflowID: Int64, ref: String,
+                                 completion: @escaping (Result<Void, GitHubError>) -> Void) {
+        guard let data = jsonBody(["ref": ref]) else {
+            completion(.failure(.badJSON)); return
+        }
+        request(path: "/repos/\(fullName)/actions/workflows/\(workflowID)/dispatches",
+                method: .post, body: data, useCache: false) { result in
+            completion(result.map { _ in () })
+        }
+    }
+
     // MARK: - Issues & pull requests
 
     enum IssueKind { case issues, pulls }

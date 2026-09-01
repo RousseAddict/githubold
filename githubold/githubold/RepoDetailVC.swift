@@ -10,6 +10,9 @@ final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelega
 
     private let repo: Repo
     private let header = UIView()
+    /// Weak: `header` owns it. Held only so the title can be changed once the latest run
+    /// is known.
+    private weak var actionsButton: UIButton?
     private let webView = UIWebView()
     private let stateView = ListStateView()
 
@@ -64,8 +67,11 @@ final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelega
         view.addSubview(stateView)
 
         applyTheme()
+        // README first: all three queue behind CurlFetcher's app-wide lock, and this is the
+        // one the screen is actually showing.
         loadReadme()
         loadStarState()
+        loadLatestRun()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -140,30 +146,58 @@ final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelega
         }
     }
 
-    /// Four destinations in a momentary segmented control rather than four rounded-rect
-    /// buttons on two rows: it is one 44pt-tall strip instead of 68pt of controls, and
-    /// momentary means it reads as a row of buttons, not as a selected-state filter.
+    /// Five destinations as plain buttons in one thin strip.
+    ///
+    /// This was a `UISegmentedControl`, which cannot work here on iOS 6: that control
+    /// draws at a fixed per-style height and ignores its frame — ~44pt for the default
+    /// style, ~30pt for the compact one, with no way lower — and the compact style also
+    /// fills itself with the app-wide `tintColor`, which turned the strip solid blue.
+    /// Buttons have neither constraint: the height is whatever the frame says and the
+    /// background is the header's own grey, identically on 6 and 7.
+    ///
+    /// "Pull requests" is shortened to "Pulls" — the full title does not fit in a fifth of
+    /// a 320pt screen.
     private func buildHeader() {
-        header.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: 40)
+        let titles = ["Files", "Issues", "Pulls", "Commits", "Actions"]
+        let barHeight: CGFloat = 26
+        let buttonHeight: CGFloat = 22
+
+        header.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: barHeight)
         header.autoresizingMask = [.flexibleWidth]
         header.backgroundColor = UIColor(white: 0.97, alpha: 1)
         view.addSubview(header)
 
-        // "Pull requests" is shortened to "Pulls" — the full title does not fit in a
-        // quarter of a 320pt screen and would truncate to an ellipsis.
-        let nav = UISegmentedControl(items: ["Files", "Issues", "Pulls", "Commits"])
-        nav.frame = CGRect(x: 12, y: 5, width: header.bounds.width - 24, height: 30)
-        nav.autoresizingMask = [.flexibleWidth]
-        nav.isMomentary = true
-        // Smaller than the 13pt default so four titles sit comfortably in a 30pt strip.
-        nav.setTitleTextAttributes(
-            [NSAttributedString.Key.font: UIFont.systemFont(ofSize: 11)], for: .normal)
-        nav.addTarget(self, action: #selector(navTapped(_:)), for: .valueChanged)
-        header.addSubview(nav)
+        // Equal fifths, laid out once. The strip only ever spans the screen width, and
+        // this controller is portrait-locked like the rest of the app, so there is no
+        // rotation for a flexible-width mask to handle.
+        let width = view.bounds.width / CGFloat(titles.count)
+        let y = (barHeight - buttonHeight) / 2
+
+        for (i, t) in titles.enumerated() {
+            let b = UIButton(type: .custom)
+            b.frame = CGRect(x: CGFloat(i) * width, y: y, width: width, height: buttonHeight)
+            b.titleLabel?.font = UIFont.systemFont(ofSize: 9)
+            b.setTitle(t, for: .normal)
+            b.setTitleColor(Theme.color("#24292F"), for: .normal)
+            b.setTitleColor(UIColor.gray, for: .highlighted)
+            b.tag = i
+            b.addTarget(self, action: #selector(navTapped(_:)), for: .touchUpInside)
+            header.addSubview(b)
+            if i == titles.count - 1 { actionsButton = b }
+
+            // Hairline between buttons, so five titles on one grey strip still read as
+            // five separate targets.
+            if i > 0 {
+                let rule = UIView(frame: CGRect(x: CGFloat(i) * width, y: y,
+                                                width: 1, height: buttonHeight))
+                rule.backgroundColor = UIColor(white: 0.82, alpha: 1)
+                header.addSubview(rule)
+            }
+        }
     }
 
-    @objc private func navTapped(_ sender: UISegmentedControl) {
-        switch sender.selectedSegmentIndex {
+    @objc private func navTapped(_ sender: UIButton) {
+        switch sender.tag {
         case 0:
             CrashLogger.breadcrumb("tap: browse")
             push { TreeVC.make(repo: self.repo, path: "", ref: self.repo.defaultBranch) }
@@ -173,9 +207,30 @@ final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelega
         case 2:
             CrashLogger.breadcrumb("tap: pulls")
             push { IssueListVC.make(repo: self.repo, kind: .pulls) }
-        default:
+        case 3:
             CrashLogger.breadcrumb("tap: commits")
             push { CommitListVC.make(fullName: self.repo.fullName, ref: self.repo.defaultBranch) }
+        default:
+            CrashLogger.breadcrumb("tap: actions")
+            push { ActionsVC.make(fullName: self.repo.fullName, ref: self.repo.defaultBranch) }
+        }
+    }
+
+    // MARK: - Latest workflow run
+
+    /// Puts the latest run's outcome on the Actions button, so the state of CI is visible
+    /// without opening the list — which is the part of it worth seeing at a glance.
+    ///
+    /// The title stays plain "Actions" unless a run is found: a repo with Actions switched
+    /// off, a token without the scope, or a failed request all leave the button exactly as
+    /// it was rather than showing a symbol that means nothing.
+    private func loadLatestRun() {
+        GitHubAPI.workflowRuns(repo.fullName, perPage: 1) { [weak self] result in
+            guard let self = self,
+                  case .success(let runs) = result,
+                  let latest = runs.first,
+                  let button = self.actionsButton else { return }
+            button.setTitle("\(latest.symbol) Actions", for: .normal)
         }
     }
 

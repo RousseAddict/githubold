@@ -19,6 +19,7 @@ final class SearchVC: UIViewController, UISearchBarDelegate {
         searchBar.placeholder = "Search repositories"
         searchBar.autocapitalizationType = .none
         searchBar.autocorrectionType = .no
+        Theme.applyBarStyle(to: searchBar)
         view.addSubview(searchBar)
 
         addChild(list)
