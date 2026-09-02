@@ -9,7 +9,7 @@ final class RefPickerVC: UITableViewController {
 
     private var refs: [GitRef] = []
     private var kind = GitHubAPI.RefKind.branches
-    private var picker: UISegmentedControl!
+    private var picker: BarToggle!
     private var stateView: ListStateView!
 
     /// Factory on the inherited `init(style:)` — see the note in `TreeVC`: a custom
@@ -28,9 +28,8 @@ final class RefPickerVC: UITableViewController {
         title = "Switch"
         tableView.rowHeight = 44
 
-        picker = UISegmentedControl(items: ["Branches", "Tags"])
-        picker.selectedSegmentIndex = 0
-        picker.addTarget(self, action: #selector(kindChanged), for: .valueChanged)
+        picker = BarToggle(items: ["Branches", "Tags"])
+        picker.onChange = { [weak self] _ in self?.kindChanged() }
         navigationItem.titleView = picker
 
         stateView = ListStateView()
@@ -43,8 +42,8 @@ final class RefPickerVC: UITableViewController {
         load()
     }
 
-    @objc private func kindChanged() {
-        kind = picker.selectedSegmentIndex == 1 ? .tags : .branches
+    private func kindChanged() {
+        kind = picker.selectedIndex == 1 ? .tags : .branches
         refs = []
         tableView.reloadData()
         load()

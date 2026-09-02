@@ -13,6 +13,8 @@ final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelega
     /// Weak: `header` owns it. Held only so the title can be changed once the latest run
     /// is known.
     private weak var actionsButton: UIButton?
+    private var navButtons: [UIButton] = []
+    private var navRules: [UIView] = []
     private let webView = UIWebView()
     private let stateView = ListStateView()
 
@@ -160,22 +162,14 @@ final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelega
     private func buildHeader() {
         let titles = ["Files", "Issues", "Pulls", "Commits", "Actions"]
         let barHeight: CGFloat = 26
-        let buttonHeight: CGFloat = 22
 
         header.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: barHeight)
         header.autoresizingMask = [.flexibleWidth]
         header.backgroundColor = UIColor(white: 0.97, alpha: 1)
         view.addSubview(header)
 
-        // Equal fifths, laid out once. The strip only ever spans the screen width, and
-        // this controller is portrait-locked like the rest of the app, so there is no
-        // rotation for a flexible-width mask to handle.
-        let width = view.bounds.width / CGFloat(titles.count)
-        let y = (barHeight - buttonHeight) / 2
-
         for (i, t) in titles.enumerated() {
             let b = UIButton(type: .custom)
-            b.frame = CGRect(x: CGFloat(i) * width, y: y, width: width, height: buttonHeight)
             b.titleLabel?.font = UIFont.systemFont(ofSize: 9)
             b.setTitle(t, for: .normal)
             b.setTitleColor(Theme.color("#24292F"), for: .normal)
@@ -183,16 +177,37 @@ final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelega
             b.tag = i
             b.addTarget(self, action: #selector(navTapped(_:)), for: .touchUpInside)
             header.addSubview(b)
+            navButtons.append(b)
             if i == titles.count - 1 { actionsButton = b }
 
             // Hairline between buttons, so five titles on one grey strip still read as
             // five separate targets.
             if i > 0 {
-                let rule = UIView(frame: CGRect(x: CGFloat(i) * width, y: y,
-                                                width: 1, height: buttonHeight))
+                let rule = UIView()
                 rule.backgroundColor = UIColor(white: 0.82, alpha: 1)
                 header.addSubview(rule)
+                navRules.append(rule)
             }
+        }
+    }
+
+    /// Equal fifths of whatever the header is currently wide. Laid out here rather than in
+    /// `buildHeader` because the app allows landscape: a flexible-width mask would stretch
+    /// each button by the same factor, which is right, but the widths have to be divided
+    /// from the new bounds to stay exact.
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        guard !navButtons.isEmpty else { return }
+
+        let width = header.bounds.width / CGFloat(navButtons.count)
+        let height: CGFloat = 22
+        let y = (header.bounds.height - height) / 2
+
+        for (i, b) in navButtons.enumerated() {
+            b.frame = CGRect(x: CGFloat(i) * width, y: y, width: width, height: height)
+        }
+        for (i, rule) in navRules.enumerated() {
+            rule.frame = CGRect(x: CGFloat(i + 1) * width, y: y, width: 1, height: height)
         }
     }
 

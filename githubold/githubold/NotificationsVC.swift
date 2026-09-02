@@ -12,7 +12,7 @@ final class NotificationsVC: UITableViewController, UIAlertViewDelegate {
     private var isLoading = false
     private var hasLoaded = false
 
-    private var filter: UISegmentedControl!
+    private var filter: BarToggle!
     private var stateView: ListStateView!
 
     override func viewDidLoad() {
@@ -20,9 +20,8 @@ final class NotificationsVC: UITableViewController, UIAlertViewDelegate {
         title = "Notifications"
         tableView.rowHeight = 62
 
-        filter = UISegmentedControl(items: ["Unread", "All"])
-        filter.selectedSegmentIndex = 0
-        filter.addTarget(self, action: #selector(filterChanged), for: .valueChanged)
+        filter = BarToggle(items: ["Unread", "All"])
+        filter.onChange = { [weak self] _ in self?.filterChanged() }
         navigationItem.titleView = filter
 
         navigationItem.rightBarButtonItem = UIBarButtonItem(
@@ -46,8 +45,8 @@ final class NotificationsVC: UITableViewController, UIAlertViewDelegate {
         load()
     }
 
-    @objc private func filterChanged() {
-        showAll = filter.selectedSegmentIndex == 1
+    private func filterChanged() {
+        showAll = filter.selectedIndex == 1
         items = []
         tableView.reloadData()
         load()

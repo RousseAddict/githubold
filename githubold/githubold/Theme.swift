@@ -171,9 +171,11 @@ enum Theme {
             UITabBar.appearance().selectedImageTintColor = accent
         }
 
-        // UISegmentedControl has had its own `tintColor` since iOS 2, so this is safe on
-        // both — on iOS 7 it would inherit from the window anyway.
-        UISegmentedControl.appearance().tintColor = accent
+        // There is deliberately no `UISegmentedControl.appearance()` here: the app no
+        // longer contains one. On iOS 6 that class draws at a fixed per-style height and
+        // its compact style fills itself with this tint, which is what turned the repo
+        // sub-header into a solid blue strip. `BarToggle` and the repo strip are plain
+        // buttons instead.
     }
 
     /// Title attributes for a bar or segment title, in the form the running OS reads.
@@ -191,6 +193,24 @@ enum Theme {
             if let k = legacyColorKey { attrs[k] = color }
         }
         return attrs
+    }
+
+    // MARK: - Buttons
+
+    /// The two button weights this app uses outside a table: filled for the one action a
+    /// screen exists for, outlined for everything else.
+    ///
+    /// Drawn by hand rather than with `UIButton(type: .roundedRect)`, which is bare blue
+    /// text on iOS 7 and a grey bevel on iOS 6 — weightless on one, dated on the other,
+    /// and different enough between them that a screen can only be composed for one.
+    static func style(_ b: UIButton, filled: Bool, color: UIColor? = nil) {
+        let tint = color ?? brand
+        b.titleLabel?.font = UIFont.boldSystemFont(ofSize: 15)
+        b.backgroundColor = filled ? tint : UIColor.white
+        b.setTitleColor(filled ? UIColor.white : tint, for: .normal)
+        b.layer.cornerRadius = 6
+        b.layer.borderWidth = filled ? 0 : 1
+        b.layer.borderColor = UIColor(white: 0.80, alpha: 1).cgColor
     }
 
     /// Matches a search bar to the nav bar above it. Applied per instance rather than

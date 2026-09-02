@@ -5,80 +5,155 @@ final class ProfileVC: UIViewController {
 
     var onSignedOut: (() -> Void)?
 
+    private let scroll = UIScrollView()
     private let avatarView = UIImageView()
     private let nameLabel = UILabel()
     private let loginLabel = UILabel()
     private let bioLabel = UILabel()
-    private let statsLabel = UILabel()
     private let rateLabel = UILabel()
     private let spinner = UIActivityIndicatorView(style: .gray)
     private var hasLoaded = false
 
+    /// The three counts, as number-over-caption columns. They were one run-on line
+    /// ("12 repos · 3 followers · 4 following") in which the numbers — the only part worth
+    /// looking at — carried no more weight than the words around them.
+    private let statBox = UIView()
+    private var statValues: [UILabel] = []
+
+    private let starredButton = UIButton(type: .custom)
+    private let signOutButton = UIButton(type: .custom)
+    private let rule = UIView()
+
+    /// A centred identity card — avatar, name, handle, bio — over the counts and the two
+    /// actions, rather than the old avatar-on-the-left row with everything left-aligned
+    /// underneath it at three competing indents.
+    ///
+    /// Positioned in `viewDidLayoutSubviews`, not here: the app allows landscape, and
+    /// frames measured once against the portrait width leave the content pinned to the
+    /// left after a rotation. The scroll view is what makes the lower half reachable at
+    /// 320pt of height.
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Profile"
         view.backgroundColor = UIColor.white
 
-        let w = view.bounds.width - 40
-        var y: CGFloat = 76
+        scroll.frame = view.bounds
+        scroll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        scroll.alwaysBounceVertical = true
+        view.addSubview(scroll)
 
-        avatarView.frame = CGRect(x: 20, y: y, width: 64, height: 64)
-        avatarView.layer.cornerRadius = 32
+        avatarView.layer.cornerRadius = 36
         avatarView.layer.masksToBounds = true
         avatarView.contentMode = .scaleAspectFill
         // A filled placeholder, so the layout does not visibly reflow when the image lands.
         avatarView.backgroundColor = UIColor(white: 0.92, alpha: 1)
-        view.addSubview(avatarView)
+        scroll.addSubview(avatarView)
 
-        // Name and login sit beside the avatar; everything below stays full width.
-        let textX: CGFloat = 96
-        let textW = view.bounds.width - textX - 20
+        nameLabel.font = UIFont.boldSystemFont(ofSize: 20)
+        nameLabel.textAlignment = .center
+        nameLabel.textColor = Theme.color("#24292F")
+        scroll.addSubview(nameLabel)
 
-        nameLabel.frame = CGRect(x: textX, y: y + 10, width: textW, height: 24)
-        nameLabel.font = UIFont.boldSystemFont(ofSize: 18)
-        view.addSubview(nameLabel)
-
-        loginLabel.frame = CGRect(x: textX, y: y + 36, width: textW, height: 18)
         loginLabel.font = UIFont.systemFont(ofSize: 14)
+        loginLabel.textAlignment = .center
         loginLabel.textColor = UIColor.gray
-        view.addSubview(loginLabel); y += 76
+        scroll.addSubview(loginLabel)
 
-        bioLabel.frame = CGRect(x: 20, y: y, width: w, height: 50)
         bioLabel.font = UIFont.systemFont(ofSize: 13)
+        bioLabel.textAlignment = .center
         bioLabel.textColor = UIColor.darkGray
         bioLabel.numberOfLines = 3
-        view.addSubview(bioLabel); y += 56
+        scroll.addSubview(bioLabel)
 
-        statsLabel.frame = CGRect(x: 20, y: y, width: w, height: 18)
-        statsLabel.font = UIFont.systemFont(ofSize: 13)
-        view.addSubview(statsLabel); y += 30
+        buildStats()
+        scroll.addSubview(statBox)
+
+        rule.backgroundColor = UIColor(white: 0.88, alpha: 1)
+        scroll.addSubview(rule)
 
         // 44pt: the minimum comfortable tap target, and these are the only two controls
         // on the screen that are not in the nav bar.
-        let starred = UIButton(type: .roundedRect)
-        starred.frame = CGRect(x: 20, y: y, width: w, height: 44)
-        starred.setTitle("Starred repositories", for: .normal)
-        starred.addTarget(self, action: #selector(starredTapped), for: .touchUpInside)
-        view.addSubview(starred); y += 52
+        starredButton.setTitle("Starred repositories", for: .normal)
+        Theme.style(starredButton, filled: true)
+        starredButton.addTarget(self, action: #selector(starredTapped), for: .touchUpInside)
+        scroll.addSubview(starredButton)
 
-        rateLabel.frame = CGRect(x: 20, y: y, width: w, height: 18)
+        // Outlined in red rather than filled: destructive, but it is not the action this
+        // screen is for, and a solid red bar would be the loudest thing on it.
+        signOutButton.setTitle("Sign out", for: .normal)
+        Theme.style(signOutButton, filled: false, color: UIColor.red)
+        signOutButton.addTarget(self, action: #selector(signOutTapped), for: .touchUpInside)
+        scroll.addSubview(signOutButton)
+
         rateLabel.font = UIFont.systemFont(ofSize: 11)
-        rateLabel.textColor = UIColor.gray
-        view.addSubview(rateLabel); y += 30
+        rateLabel.textAlignment = .center
+        rateLabel.textColor = UIColor.lightGray
+        scroll.addSubview(rateLabel)
+
+        spinner.hidesWhenStopped = true
+        scroll.addSubview(spinner)
 
         navigationItem.rightBarButtonItem = UIBarButtonItem(
             title: "Settings", style: .plain, target: self, action: #selector(settingsTapped))
+    }
 
-        let signOut = UIButton(type: .roundedRect)
-        signOut.frame = CGRect(x: 20, y: y, width: w, height: 44)
-        signOut.setTitleColor(UIColor.red, for: .normal)
-        signOut.setTitle("Sign out", for: .normal)
-        signOut.addTarget(self, action: #selector(signOutTapped), for: .touchUpInside)
-        view.addSubview(signOut)
+    private func buildStats() {
+        for caption in ["Repos", "Followers", "Following"] {
+            let value = UILabel()
+            value.font = UIFont.boldSystemFont(ofSize: 17)
+            value.textAlignment = .center
+            value.textColor = Theme.color("#24292F")
+            value.text = "–"
+            statBox.addSubview(value)
+            statValues.append(value)
 
-        spinner.center = CGPoint(x: view.bounds.midX, y: 60)
-        spinner.hidesWhenStopped = true
-        view.addSubview(spinner)
+            let label = UILabel()
+            label.font = UIFont.systemFont(ofSize: 11)
+            label.textAlignment = .center
+            label.textColor = UIColor.gray
+            label.text = caption
+            statBox.addSubview(label)
+        }
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+
+        let w = min(scroll.bounds.width - 48, 300)
+        let x = (scroll.bounds.width - w) / 2
+        var y: CGFloat = 24
+
+        avatarView.frame = CGRect(x: (scroll.bounds.width - 72) / 2, y: y, width: 72, height: 72)
+        y += 72 + 12
+
+        nameLabel.frame = CGRect(x: x, y: y, width: w, height: 24); y += 24 + 2
+        loginLabel.frame = CGRect(x: x, y: y, width: w, height: 18); y += 18 + 8
+        // Collapsed rather than left blank: most accounts have no bio, and the gap read as
+        // something that had failed to load.
+        let bioHeight: CGFloat = (bioLabel.text ?? "").isEmpty ? 0 : 48
+        bioLabel.frame = CGRect(x: x, y: y, width: w, height: bioHeight)
+        y += bioHeight + (bioHeight > 0 ? 8 : 0)
+
+        spinner.frame = CGRect(x: (scroll.bounds.width - 20) / 2, y: y, width: 20, height: 20)
+        y += 24
+
+        statBox.frame = CGRect(x: x, y: y, width: w, height: 40)
+        let column = w / 3
+        for (i, value) in statValues.enumerated() {
+            value.frame = CGRect(x: CGFloat(i) * column, y: 0, width: column, height: 22)
+            // The captions were added right after their value, so they interleave.
+            statBox.subviews[i * 2 + 1].frame =
+                CGRect(x: CGFloat(i) * column, y: 22, width: column, height: 14)
+        }
+        y += 40 + 20
+
+        rule.frame = CGRect(x: x, y: y, width: w, height: 1); y += 1 + 20
+
+        starredButton.frame = CGRect(x: x, y: y, width: w, height: 44); y += 44 + 10
+        signOutButton.frame = CGRect(x: x, y: y, width: w, height: 44); y += 44 + 16
+        rateLabel.frame = CGRect(x: x, y: y, width: w, height: 16); y += 16
+
+        scroll.contentSize = CGSize(width: scroll.bounds.width, height: y + 20)
     }
 
     /// Re-fetched on every appearance, not just once: the counts go stale as soon as the
@@ -103,7 +178,11 @@ final class ProfileVC: UIViewController {
                 self.nameLabel.text = u.name ?? u.login
                 self.loginLabel.text = "@" + u.login
                 self.bioLabel.text = u.bio ?? ""
-                self.statsLabel.text = "\(u.publicRepos) repos  ·  \(u.followers) followers  ·  \(u.following) following"
+                self.statValues[0].text = "\(u.publicRepos)"
+                self.statValues[1].text = "\(u.followers)"
+                self.statValues[2].text = "\(u.following)"
+                // The bio's height is part of the layout, so a late arrival has to reflow.
+                self.view.setNeedsLayout()
                 // Only on first load: the URL does not change, and re-fetching would put
                 // an avatar-sized transfer behind the curl lock on every appearance.
                 if !wasLoaded { self.loadAvatar(u.avatarURL) }
@@ -112,6 +191,7 @@ final class ProfileVC: UIViewController {
                 if !wasLoaded {
                     self.nameLabel.text = "Could not load profile"
                     self.bioLabel.text = err.localizedDescription
+                    self.view.setNeedsLayout()
                 }
             }
             self.updateRateLabel()

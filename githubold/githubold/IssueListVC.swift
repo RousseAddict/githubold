@@ -16,7 +16,7 @@ final class IssueListVC: UITableViewController {
     // Built in viewDidLoad rather than as stored-property defaults: those run before
     // super.init, which puts UIKit allocation in the caller's stack frame where it is
     // much harder to see what is going on.
-    private var filter: UISegmentedControl!
+    private var filter: BarToggle!
     private var footerSpinner: UIActivityIndicatorView!
     private var footerRetry: UIButton!
     private var stateView: ListStateView!
@@ -37,13 +37,12 @@ final class IssueListVC: UITableViewController {
         tableView.register(IssueCell.self, forCellReuseIdentifier: IssueCell.reuseID)
         tableView.rowHeight = IssueCell.height
 
-        filter = UISegmentedControl(items: ["Open", "Closed"])
+        filter = BarToggle(items: ["Open", "Closed"])
         footerSpinner = UIActivityIndicatorView(style: .gray)
         footerRetry = UIButton(type: .roundedRect)
         stateView = ListStateView()
 
-        filter.selectedSegmentIndex = 0
-        filter.addTarget(self, action: #selector(filterChanged), for: .valueChanged)
+        filter.onChange = { [weak self] _ in self?.filterChanged() }
         navigationItem.titleView = filter
 
         let refresh = UIRefreshControl()
@@ -74,8 +73,8 @@ final class IssueListVC: UITableViewController {
         loadNextPage()
     }
 
-    @objc private func filterChanged() {
-        state = filter.selectedSegmentIndex == 0 ? .open : .closed
+    private func filterChanged() {
+        state = filter.selectedIndex == 0 ? .open : .closed
         reset()
         loadNextPage()
     }

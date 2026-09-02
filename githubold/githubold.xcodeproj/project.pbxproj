@@ -9,6 +9,8 @@
 /* Begin PBXBuildFile section */
 		A34362D82FD764250064ADE1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A34362D72FD764250064ADE1 /* Assets.xcassets */; };
 		CU55C0022FD764260064ADE1 /* tab-repos.png in Resources */ = {isa = PBXBuildFile; fileRef = CU55C0012FD764260064ADE1 /* tab-repos.png */; };
+		CU77ED1C2FD764260064ADE1 /* logo-github@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = CU77ED1B2FD764260064ADE1 /* logo-github@2x.png */; };
+		CU77ED1A2FD764260064ADE1 /* logo-github.png in Resources */ = {isa = PBXBuildFile; fileRef = CU77ED192FD764260064ADE1 /* logo-github.png */; };
 		CU55C0042FD764260064ADE1 /* tab-repos@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = CU55C0032FD764260064ADE1 /* tab-repos@2x.png */; };
 		CU55C0062FD764260064ADE1 /* tab-search.png in Resources */ = {isa = PBXBuildFile; fileRef = CU55C0052FD764260064ADE1 /* tab-search.png */; };
 		CU55C0082FD764260064ADE1 /* tab-search@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = CU55C0072FD764260064ADE1 /* tab-search@2x.png */; };
@@ -28,6 +30,7 @@
 		CU77E0042FD764260064ADE1 /* IssueListVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77E0032FD764260064ADE1 /* IssueListVC.swift */; };
 		CU77E0062FD764260064ADE1 /* IssueDetailVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77E0052FD764260064ADE1 /* IssueDetailVC.swift */; };
 		CU77ED022FD764260064ADE1 /* NotificationsVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED012FD764260064ADE1 /* NotificationsVC.swift */; };
+		CU77ED1E2FD764260064ADE1 /* BarToggle.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED1D2FD764260064ADE1 /* BarToggle.swift */; };
 		CU77ED182FD764260064ADE1 /* ActionsVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED172FD764260064ADE1 /* ActionsVC.swift */; };
 		CU77ED162FD764260064ADE1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED152FD764260064ADE1 /* Theme.swift */; };
 		CU77ED142FD764260064ADE1 /* Toast.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED132FD764260064ADE1 /* Toast.swift */; };
@@ -82,6 +85,7 @@
 		CU77E0032FD764260064ADE1 /* IssueListVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueListVC.swift; sourceTree = "<group>"; };
 		CU77E0052FD764260064ADE1 /* IssueDetailVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueDetailVC.swift; sourceTree = "<group>"; };
 		CU77ED012FD764260064ADE1 /* NotificationsVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NotificationsVC.swift"; sourceTree = "<group>"; };
+		CU77ED1D2FD764260064ADE1 /* BarToggle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BarToggle.swift"; sourceTree = "<group>"; };
 		CU77ED172FD764260064ADE1 /* ActionsVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ActionsVC.swift"; sourceTree = "<group>"; };
 		CU77ED152FD764260064ADE1 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme.swift"; sourceTree = "<group>"; };
 		CU77ED132FD764260064ADE1 /* Toast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Toast.swift"; sourceTree = "<group>"; };
@@ -92,6 +96,8 @@
 		CU77EC012FD764260064ADE1 /* ComposeVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposeVC.swift; sourceTree = "<group>"; };
 		A34362FE2FD764260064ADE1 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
 		CU55C0012FD764260064ADE1 /* tab-repos.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "tab-repos.png"; sourceTree = "<group>"; };
+		CU77ED1B2FD764260064ADE1 /* logo-github@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "logo-github@2x.png"; sourceTree = "<group>"; };
+		CU77ED192FD764260064ADE1 /* logo-github.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "logo-github.png"; sourceTree = "<group>"; };
 		CU55C0032FD764260064ADE1 /* tab-repos@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "tab-repos@2x.png"; sourceTree = "<group>"; };
 		CU55C0052FD764260064ADE1 /* tab-search.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "tab-search.png"; sourceTree = "<group>"; };
 		CU55C0072FD764260064ADE1 /* tab-search@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "tab-search@2x.png"; sourceTree = "<group>"; };
@@ -188,6 +194,7 @@
 				A34362FE2FD764260064ADE1 /* AppDelegate.swift */,
 				CU77E0052FD764260064ADE1 /* IssueDetailVC.swift */,
 				CU77ED012FD764260064ADE1 /* NotificationsVC.swift */,
+				CU77ED1D2FD764260064ADE1 /* BarToggle.swift */,
 				CU77ED172FD764260064ADE1 /* ActionsVC.swift */,
 				CU77ED152FD764260064ADE1 /* Theme.swift */,
 				CU77ED132FD764260064ADE1 /* Toast.swift */,
@@ -224,6 +231,8 @@
 				CU55C0052FD764260064ADE1 /* tab-search.png */,
 				CU55C0032FD764260064ADE1 /* tab-repos@2x.png */,
 				CU55C0012FD764260064ADE1 /* tab-repos.png */,
+				CU77ED1B2FD764260064ADE1 /* logo-github@2x.png */,
+				CU77ED192FD764260064ADE1 /* logo-github.png */,
 				A34362D72FD764250064ADE1 /* Assets.xcassets */,
 			);
 			path = githubold;
@@ -363,6 +372,8 @@
 				CU55C0062FD764260064ADE1 /* tab-search.png in Resources */,
 				CU55C0042FD764260064ADE1 /* tab-repos@2x.png in Resources */,
 				CU55C0022FD764260064ADE1 /* tab-repos.png in Resources */,
+				CU77ED1C2FD764260064ADE1 /* logo-github@2x.png in Resources */,
+				CU77ED1A2FD764260064ADE1 /* logo-github.png in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -394,6 +405,7 @@
 				A34362FF2FD764260064ADE1 /* AppDelegate.swift in Sources */,
 				CU77E0062FD764260064ADE1 /* IssueDetailVC.swift in Sources */,
 				CU77ED022FD764260064ADE1 /* NotificationsVC.swift in Sources */,
+				CU77ED1E2FD764260064ADE1 /* BarToggle.swift in Sources */,
 				CU77ED182FD764260064ADE1 /* ActionsVC.swift in Sources */,
 				CU77ED162FD764260064ADE1 /* Theme.swift in Sources */,
 				CU77ED142FD764260064ADE1 /* Toast.swift in Sources */,
