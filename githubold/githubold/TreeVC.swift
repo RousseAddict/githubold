@@ -35,11 +35,8 @@ final class TreeVC: UITableViewController {
         tableView.rowHeight = 44
 
         stateView = ListStateView()
-        stateView.frame = tableView.bounds
-        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         stateView.onRetry = { [weak self] in self?.load() }
-        stateView.hide()
-        tableView.backgroundView = stateView
+        stateView.attach(to: tableView)
 
         // Only at the repo root. Each nested TreeVC captured the ref it was pushed with,
         // so switching at depth would leave every screen below it on the old ref.

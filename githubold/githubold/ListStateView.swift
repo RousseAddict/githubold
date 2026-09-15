@@ -12,6 +12,10 @@ final class ListStateView: UIView {
 
     var onRetry: (() -> Void)?
 
+    /// Set by `attach(to:)`. Nil for the three reading screens, where this is a plain
+    /// overlay and there is no table to take the separators off.
+    private weak var table: UITableView?
+
     private let spinner = UIActivityIndicatorView(style: .gray)
     private let label = UILabel()
     private let retryButton = UIButton(type: .roundedRect)
@@ -51,6 +55,25 @@ final class ListStateView: UIView {
 
     @objc private func retryTapped() { onRetry?() }
 
+    /// Installs this as the table's background and takes over its separators.
+    ///
+    /// Every list screen wired this up by hand in five identical lines, and none of them
+    /// dealt with the separators: a table with no rows still paints lines across the whole
+    /// screen on iOS 6/7, so the loading and error panels showed through a grey grid. This
+    /// is only ever up when the table has no rows, so dropping them costs nothing.
+    func attach(to tableView: UITableView) {
+        table = tableView
+        frame = tableView.bounds
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        tableView.backgroundView = self
+        hide()
+    }
+
+    private func setVisible(_ visible: Bool) {
+        isHidden = !visible
+        table?.separatorStyle = visible ? .none : .singleLine
+    }
+
     /// Used by the three reading screens, where this covers a themed document rather than
     /// a stock white table — a white panel over a night-mode README is the one place the
     /// default colours are actually wrong rather than merely plain.
@@ -63,7 +86,7 @@ final class ListStateView: UIView {
     }
 
     func showLoading() {
-        isHidden = false
+        setVisible(true)
         spinner.startAnimating()
         label.text = "Loading\u{2026}"
         retryButton.isHidden = true
@@ -72,14 +95,14 @@ final class ListStateView: UIView {
     /// `canRetry` is false for the genuinely empty cases ("No repositories.") — there is
     /// nothing to retry there, and a button would imply the result was wrong.
     func show(message: String, canRetry: Bool) {
-        isHidden = false
+        setVisible(true)
         spinner.stopAnimating()
         label.text = message
         retryButton.isHidden = !canRetry
     }
 
     func hide() {
-        isHidden = true
+        setVisible(false)
         spinner.stopAnimating()
     }
 }

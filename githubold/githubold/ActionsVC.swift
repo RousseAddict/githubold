@@ -23,6 +23,10 @@ final class ActionsVC: UITableViewController, UIActionSheetDelegate {
     private var isLoading = false
     private let perPage = 30
 
+    /// Bumped when the list is restarted by a refresh. A response carrying an older
+    /// generation is dropped: the load that replaced it owns the screen.
+    private var generation = 0
+
     private var footerSpinner: UIActivityIndicatorView!
     private var footerRetry: UIButton!
     private var stateView: ListStateView!
@@ -54,11 +58,8 @@ final class ActionsVC: UITableViewController, UIActionSheetDelegate {
         footerRetry.addTarget(self, action: #selector(retry), for: .touchUpInside)
 
         stateView = ListStateView()
-        stateView.frame = tableView.bounds
-        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         stateView.onRetry = { [weak self] in self?.retry() }
-        stateView.hide()
-        tableView.backgroundView = stateView
+        stateView.attach(to: tableView)
 
         let refresh = UIRefreshControl()
         refresh.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
@@ -73,11 +74,13 @@ final class ActionsVC: UITableViewController, UIActionSheetDelegate {
         loadNextPage()
     }
 
+    /// The rows stay up: the refresh control is already the indicator for this request, and
+    /// clearing them here is what used to put the "Loading…" panel behind it as well.
     @objc private func pullToRefresh() {
-        runs = []
+        generation += 1             // abandons anything already in flight
+        isLoading = false
         nextPage = 1
         canLoadMore = true
-        tableView.reloadData()
         loadNextPage()
     }
 
@@ -85,16 +88,23 @@ final class ActionsVC: UITableViewController, UIActionSheetDelegate {
         guard !isLoading, canLoadMore else { return }
         isLoading = true
         tableView.tableFooterView = nil
-        if runs.isEmpty {
-            stateView.showLoading()
-        } else {
-            tableView.tableFooterView = footerSpinner
-            footerSpinner.startAnimating()
+
+        // One request, one indicator. The refresh control outranks the other two because
+        // it is already on screen by the time this runs.
+        if refreshControl?.isRefreshing != true {
+            if runs.isEmpty {
+                stateView.showLoading()
+            } else {
+                tableView.tableFooterView = footerSpinner
+                footerSpinner.startAnimating()
+            }
         }
 
         let requestedPage = nextPage
+        let gen = generation
         GitHubAPI.workflowRuns(fullName, page: requestedPage, perPage: perPage) { [weak self] result in
             guard let self = self else { return }
+            guard gen == self.generation else { return }
             self.isLoading = false
             self.footerSpinner.stopAnimating()
             self.tableView.tableFooterView = nil
@@ -105,7 +115,9 @@ final class ActionsVC: UITableViewController, UIActionSheetDelegate {
                 // Nothing is dropped client-side, so a short page is the end of the history.
                 if batch.count < self.perPage { self.canLoadMore = false }
                 self.nextPage = requestedPage + 1
-                self.runs += batch
+                // Page 1 replaces. A refresh leaves the old rows up while it runs, so
+                // appending would show the history twice.
+                if requestedPage == 1 { self.runs = batch } else { self.runs += batch }
                 self.tableView.reloadData()
                 if self.runs.isEmpty {
                     // Covers both "Actions is switched off here" and "nothing has run yet";
@@ -119,6 +131,10 @@ final class ActionsVC: UITableViewController, UIActionSheetDelegate {
                 self.canLoadMore = false
                 if self.runs.isEmpty {
                     self.stateView.show(message: err.localizedDescription, canRetry: true)
+                } else if requestedPage == 1 {
+                    // A refresh that failed with rows still up. The list is stale, not
+                    // broken, and the paging footer would be describing the wrong request.
+                    Toast.show("Couldn't refresh", from: self)
                 } else {
                     self.tableView.tableFooterView = self.footerRetry
                 }

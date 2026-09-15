@@ -13,6 +13,10 @@ final class IssueListVC: UITableViewController {
     private var isLoading = false
     private let perPage = 30
 
+    /// Bumped whenever the list is restarted — a refresh or a switch of filter. A response
+    /// carrying an older generation is dropped: the load that replaced it owns the screen.
+    private var generation = 0
+
     // Built in viewDidLoad rather than as stored-property defaults: those run before
     // super.init, which puts UIKit allocation in the caller's stack frame where it is
     // much harder to see what is going on.
@@ -58,11 +62,8 @@ final class IssueListVC: UITableViewController {
         footerRetry.titleLabel?.font = UIFont.systemFont(ofSize: 13)
         footerRetry.addTarget(self, action: #selector(retry), for: .touchUpInside)
 
-        stateView.frame = tableView.bounds
-        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         stateView.onRetry = { [weak self] in self?.retry() }
-        stateView.hide()
-        tableView.backgroundView = stateView
+        stateView.attach(to: tableView)
 
         loadNextPage()
     }
@@ -73,46 +74,54 @@ final class IssueListVC: UITableViewController {
         loadNextPage()
     }
 
+    /// Open/Closed really is a different list, so it is cleared and gets the loading panel.
     private func filterChanged() {
         state = filter.selectedIndex == 0 ? .open : .closed
-        reset()
-        loadNextPage()
-    }
-
-    @objc private func pullToRefresh() {
-        reset()
-        loadNextPage()
-    }
-
-    private func reset() {
         issues = []
+        tableView.reloadData()
+        restart()
+    }
+
+    /// The rows stay up: the refresh control is already the indicator for this request, and
+    /// clearing them here is what used to put the "Loading…" panel behind it as well.
+    @objc private func pullToRefresh() {
+        restart()
+    }
+
+    private func restart() {
+        generation += 1             // abandons anything already in flight
+        isLoading = false
         nextPage = 1
         canLoadMore = true
-        tableView.reloadData()
+        loadNextPage()
     }
 
     private func loadNextPage() {
         guard !isLoading, canLoadMore else { return }
         isLoading = true
         tableView.tableFooterView = nil
-        if issues.isEmpty {
-            stateView.showLoading()
-        } else {
-            tableView.tableFooterView = footerSpinner
-            footerSpinner.startAnimating()
+
+        // One request, one indicator. The refresh control outranks the other two because
+        // it is already on screen by the time this runs.
+        if refreshControl?.isRefreshing != true {
+            if issues.isEmpty {
+                stateView.showLoading()
+            } else {
+                tableView.tableFooterView = footerSpinner
+                footerSpinner.startAnimating()
+            }
         }
 
-        // Captured so a response for a filter the user has since switched away from
-        // can't repopulate the list — same stale-completion guard as RepoListVC.
-        let requestedState = state
         let requestedPage = nextPage
+        let gen = generation
 
         CrashLogger.breadcrumb("IssueListVC: load page \(requestedPage)")
         GitHubAPI.issues(repo.fullName, kind: kind, state: state,
                          page: nextPage, perPage: perPage) { [weak self] result in
             guard let self = self else { return }
             CrashLogger.breadcrumb("IssueListVC: response")
-            guard requestedState == self.state else { return }
+            // A response from before a refresh or a switch of filter.
+            guard gen == self.generation else { return }
             self.isLoading = false
             self.footerSpinner.stopAnimating()
             self.tableView.tableFooterView = nil
@@ -124,11 +133,13 @@ final class IssueListVC: UITableViewController {
                 // so a short page does NOT mean the end — only an empty one does.
                 if batch.isEmpty { self.canLoadMore = false }
                 self.nextPage = requestedPage + 1
-                self.issues += batch
+                // Page 1 replaces. A refresh leaves the old rows up while it runs, so
+                // appending would show the list twice.
+                if requestedPage == 1 { self.issues = batch } else { self.issues += batch }
                 self.tableView.reloadData()
                 if self.issues.isEmpty {
                     self.stateView.show(
-                        message: "No \(requestedState == .open ? "open" : "closed") \(self.kind == .pulls ? "pull requests" : "issues").",
+                        message: "No \(self.state == .open ? "open" : "closed") \(self.kind == .pulls ? "pull requests" : "issues").",
                         canRetry: false)
                 } else {
                     self.stateView.hide()
@@ -137,6 +148,10 @@ final class IssueListVC: UITableViewController {
                 self.canLoadMore = false
                 if self.issues.isEmpty {
                     self.stateView.show(message: err.localizedDescription, canRetry: true)
+                } else if requestedPage == 1 {
+                    // A refresh that failed with rows still up. The list is stale, not
+                    // broken, and the paging footer would be describing the wrong request.
+                    Toast.show("Couldn't refresh", from: self)
                 } else {
                     self.tableView.tableFooterView = self.footerRetry
                 }

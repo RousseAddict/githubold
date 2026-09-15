@@ -33,11 +33,8 @@ final class RefPickerVC: UITableViewController {
         navigationItem.titleView = picker
 
         stateView = ListStateView()
-        stateView.frame = tableView.bounds
-        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         stateView.onRetry = { [weak self] in self?.load() }
-        stateView.hide()
-        tableView.backgroundView = stateView
+        stateView.attach(to: tableView)
 
         load()
     }

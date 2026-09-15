@@ -32,11 +32,8 @@ final class NotificationsVC: UITableViewController, UIAlertViewDelegate {
         refreshControl = refresh
 
         stateView = ListStateView()
-        stateView.frame = tableView.bounds
-        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         stateView.onRetry = { [weak self] in self?.load() }
-        stateView.hide()
-        tableView.backgroundView = stateView
+        stateView.attach(to: tableView)
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -45,21 +42,28 @@ final class NotificationsVC: UITableViewController, UIAlertViewDelegate {
         load()
     }
 
+    /// Unread/All really is a different list, so it is cleared and gets the loading panel —
+    /// without `replacing` it would fall through the `hasLoaded` check below and switching
+    /// filter would show a blank white screen with no indication anything was happening.
     private func filterChanged() {
         showAll = filter.selectedIndex == 1
         items = []
         tableView.reloadData()
-        load()
+        load(replacing: true)
     }
 
     @objc private func pullToRefresh() { load() }
 
-    private func load() {
+    private func load(replacing: Bool = false) {
         guard !isLoading else { return }
         isLoading = true
-        // Only on the very first load: this screen reloads on every appearance, and
-        // swapping the list out for a spinner each time would flash on every back-swipe.
-        if !hasLoaded { stateView.showLoading() }
+        // One request, one indicator. The panel is for the cases where there is nothing to
+        // look at — the first load and a filter switch. This screen reloads on every
+        // appearance, and swapping the list out for a spinner each time would flash on
+        // every back-swipe; a pull already has the refresh control spinning.
+        if (replacing || !hasLoaded) && refreshControl?.isRefreshing != true {
+            stateView.showLoading()
+        }
 
         // Captured so a response for a filter the user has since switched away from can't
         // repopulate the list — same stale-completion guard as the other list screens.
@@ -70,7 +74,10 @@ final class NotificationsVC: UITableViewController, UIAlertViewDelegate {
             self.isLoading = false
             self.hasLoaded = true
             self.refreshControl?.endRefreshing()
-            guard requestedAll == self.showAll else { return }
+            // A response for a filter the user has since switched away from. The switch
+            // itself was dropped by the `isLoading` guard, so it has to be started here or
+            // the screen sits on an empty list behind a spinner that never stops.
+            guard requestedAll == self.showAll else { self.load(replacing: true); return }
 
             switch result {
             case .success(let list):

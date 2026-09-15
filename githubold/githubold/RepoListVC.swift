@@ -32,6 +32,11 @@ final class RepoListVC: UITableViewController {
     private var isLoading = false
     private let perPage = 30
 
+    /// Bumped whenever the list is restarted — a refresh or a switch of source. A response
+    /// carrying an older generation is simply dropped: the load that replaced it owns the
+    /// screen. This is one mechanism for what used to be a per-screen staleness check.
+    private var generation = 0
+
     private let footerSpinner = UIActivityIndicatorView(style: .gray)
     private let footerRetry = UIButton(type: .roundedRect)
     private let stateView = ListStateView()
@@ -56,11 +61,8 @@ final class RepoListVC: UITableViewController {
         footerRetry.titleLabel?.font = UIFont.systemFont(ofSize: 13)
         footerRetry.addTarget(self, action: #selector(retry), for: .touchUpInside)
 
-        stateView.frame = tableView.bounds
-        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         stateView.onRetry = { [weak self] in self?.retry() }
-        stateView.hide()
-        tableView.backgroundView = stateView
+        stateView.attach(to: tableView)
 
         if repos.isEmpty { loadNextPage() }
     }
@@ -72,18 +74,26 @@ final class RepoListVC: UITableViewController {
         loadNextPage()
     }
 
+    /// The rows deliberately stay on screen. Emptying the list here is what used to bring
+    /// the full-screen "Loading…" panel up underneath a spinning refresh control — two
+    /// indicators for one request — and it blanked the list for the whole round trip.
+    /// The first page replaces rather than appends, so the swap happens on arrival.
     @objc private func pullToRefresh() {
-        repos = []
-        nextPage = 1
-        canLoadMore = true
-        tableView.reloadData()
-        loadNextPage()
+        restart()
     }
 
     func reload(source newSource: Source) {
-        source = newSource
+        source = newSource          // clears the rows: the content really is being replaced
         title = newSource.title
         tableView.reloadData()
+        restart()
+    }
+
+    private func restart() {
+        generation += 1             // abandons anything already in flight
+        isLoading = false
+        nextPage = 1
+        canLoadMore = true
         loadNextPage()
     }
 
@@ -91,42 +101,41 @@ final class RepoListVC: UITableViewController {
         guard !isLoading, canLoadMore else { return }
         isLoading = true
         tableView.tableFooterView = nil
-        // The first page is the slow one, and it used to show nothing at all — a blank
-        // white screen that reads exactly like a broken app.
-        if repos.isEmpty {
-            stateView.showLoading()
-        } else {
-            tableView.tableFooterView = footerSpinner
-            footerSpinner.startAnimating()
+
+        // One request, one indicator. The refresh control outranks the other two because
+        // it is already on screen by the time this runs.
+        if refreshControl?.isRefreshing != true {
+            if repos.isEmpty {
+                // The first page is the slow one, and it used to show nothing at all — a
+                // blank white screen that reads exactly like a broken app.
+                stateView.showLoading()
+            } else {
+                tableView.tableFooterView = footerSpinner
+                footerSpinner.startAnimating()
+            }
         }
 
         let page = nextPage
-        let requested = source
-
+        let gen = generation
 
         let handler: (Result<[Repo], GitHubError>) -> Void = { [weak self] result in
             guard let self = self else { return }
 
-            // Cleared before the staleness check, not after. `loadNextPage` refuses to
-            // start while `isLoading` is set, so a switch of source made while this was in
-            // flight was silently dropped — and returning early without clearing the flag
-            // left the screen unable to load anything ever again.
+            // A response from before a refresh or a switch of source: the load that
+            // replaced it is already running and owns every one of these controls.
+            guard gen == self.generation else { return }
+
             self.isLoading = false
             self.refreshControl?.endRefreshing()
             self.footerSpinner.stopAnimating()
             self.tableView.tableFooterView = nil
 
-            // A slow response for a source the user has since switched away from must not
-            // repopulate the list; the load it displaced is started here instead.
-            guard self.sameSource(requested, self.source) else {
-                self.loadNextPage()
-                return
-            }
-
             switch result {
             case .success(let newRepos):
                 if newRepos.count < self.perPage { self.canLoadMore = false }
-                self.repos.append(contentsOf: newRepos)
+                // Page 1 replaces. A refresh leaves the old rows up while it runs, so
+                // appending would show the list twice.
+                if page == 1 { self.repos = newRepos } else { self.repos += newRepos }
                 self.nextPage = page + 1
                 self.tableView.reloadData()
                 self.updateEmptyState()
@@ -134,24 +143,20 @@ final class RepoListVC: UITableViewController {
                 self.canLoadMore = false
                 if self.repos.isEmpty {
                     self.stateView.show(message: err.localizedDescription, canRetry: true)
+                } else if page == 1 {
+                    // A refresh that failed with rows still up. The list is stale, not
+                    // broken, and the paging footer would be describing the wrong request.
+                    Toast.show("Couldn't refresh", from: self)
                 } else {
                     self.tableView.tableFooterView = self.footerRetry
                 }
             }
         }
 
-        switch requested {
+        switch source {
         case .mine:            GitHubAPI.myRepos(page: page, perPage: perPage, completion: handler)
         case .starred:         GitHubAPI.starredRepos(page: page, perPage: perPage, completion: handler)
         case .search(let q):   GitHubAPI.searchRepos(q, page: page, perPage: perPage, completion: handler)
-        }
-    }
-
-    private func sameSource(_ a: Source, _ b: Source) -> Bool {
-        switch (a, b) {
-        case (.mine, .mine), (.starred, .starred): return true
-        case (.search(let x), .search(let y)):     return x == y
-        default: return false
         }
     }
 
