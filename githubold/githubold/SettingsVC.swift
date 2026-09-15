@@ -151,8 +151,8 @@ final class SettingsVC: UITableViewController, UIAlertViewDelegate {
             tableView.reloadData()
         case 2:
             guard indexPath.row == 1, cacheEntries > 0 else { return }
-            UIAlertView(title: "Clear cache?", message: "", delegate: self,
-                        cancelButtonTitle: "Cancel", otherButtonTitles: "Clear").show()
+            Util.alert(title: "Clear cache?", delegate: self, cancel: "Cancel",
+                       buttons: ["Clear"]).show()
         default:
             break
         }

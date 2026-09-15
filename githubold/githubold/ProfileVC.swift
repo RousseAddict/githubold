@@ -240,11 +240,9 @@ final class ProfileVC: UIViewController {
 
     @objc private func signOutTapped() {
         // UIAlertController is iOS 8+; UIAlertView is the iOS 6 path.
-        let a = UIAlertView(title: "Sign out?",
-                            message: "Your token will be removed from this device.",
-                            delegate: self, cancelButtonTitle: "Cancel")
-        a.addButton(withTitle: "Sign out")
-        a.show()
+        Util.alert(title: "Sign out?",
+                   message: "Your token will be removed from this device.",
+                   delegate: self, cancel: "Cancel", buttons: ["Sign out"]).show()
     }
 }
 

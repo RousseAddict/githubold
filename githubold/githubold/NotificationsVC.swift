@@ -97,8 +97,8 @@ final class NotificationsVC: UITableViewController, UIAlertViewDelegate {
 
     @objc private func markAllTapped() {
         guard !items.isEmpty else { return }
-        UIAlertView(title: "Mark everything read?", message: "", delegate: self,
-                    cancelButtonTitle: "Cancel", otherButtonTitles: "Mark read").show()
+        Util.alert(title: "Mark everything read?", delegate: self, cancel: "Cancel",
+                   buttons: ["Mark read"]).show()
     }
 
     func alertView(_ alertView: UIAlertView, clickedButtonAt buttonIndex: Int) {

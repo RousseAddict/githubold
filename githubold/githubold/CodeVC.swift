@@ -109,10 +109,9 @@ final class CodeVC: UIViewController {
         let result = highlight(source)
 
         if let total = result {
-            let a = UIAlertView(title: entry.name,
-                                message: "Showing the first 8000 of \(total) lines.",
-                                delegate: nil, cancelButtonTitle: "OK")
-            a.show()
+            Util.alert(title: entry.name,
+                       message: "Showing the first 8000 of \(total) lines.",
+                       delegate: nil, cancel: "OK").show()
         }
     }
 

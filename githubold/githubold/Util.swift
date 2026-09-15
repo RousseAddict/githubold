@@ -81,11 +81,34 @@ enum Util {
         return out
     }
 
+    /// Builds a UIAlertView without going through the Swift UIKit overlay.
+    ///
+    /// `UIAlertView(title:message:delegate:cancelButtonTitle:otherButtonTitles:)` is not a
+    /// plain selector dispatch — it is a Swift *overlay* initializer, real code compiled
+    /// into `libswiftUIKit.dylib`. That code allocates the alert through
+    /// `objc_allocWithZone`, a libobjc entrypoint that does not exist before iOS 8, so dyld
+    /// cannot bind the lazy stub and halts the process with SIGTRAP the first time the
+    /// initializer runs. Confirmed on iOS 6.1.3 — closing an issue crashed at exactly the
+    /// `blx` to that stub. Building the alert by hand keeps everything on `objc_msgSend`,
+    /// which is safe on every version.
+    ///
+    /// Cancel is always button index 0; `buttons` follow in order from index 1.
+    static func alert(title: String, message: String = "",
+                      delegate: UIAlertViewDelegate?, cancel: String,
+                      buttons: [String] = []) -> UIAlertView {
+        let a = UIAlertView()
+        a.title = title
+        a.message = message
+        a.delegate = delegate
+        a.cancelButtonIndex = a.addButton(withTitle: cancel)
+        for b in buttons { a.addButton(withTitle: b) }
+        return a
+    }
+
     /// UIAlertController is iOS 8+, so every alert in this app is a UIAlertView. Write
     /// actions all fail the same way — a message and nothing to decide — so they share one.
     static func showError(_ message: String) {
-        UIAlertView(title: "Couldn't complete", message: message, delegate: nil,
-                    cancelButtonTitle: "OK").show()
+        alert(title: "Couldn't complete", message: message, delegate: nil, cancel: "OK").show()
     }
 
     /// Tags that make UIWebView open a network connection of its own.

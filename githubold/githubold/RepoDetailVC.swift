@@ -124,9 +124,8 @@ final class RepoDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelega
         if starred {
             // Only the removal is confirmed. Starring is additive and trivially undone;
             // unstarring silently on a mis-tap loses something the user chose to keep.
-            let a = UIAlertView(title: "Unstar \(repo.name)?", message: "", delegate: self,
-                                cancelButtonTitle: "Cancel", otherButtonTitles: "Unstar")
-            a.show()
+            Util.alert(title: "Unstar \(repo.name)?", delegate: self, cancel: "Cancel",
+                       buttons: ["Unstar"]).show()
         } else {
             setStar(true)
         }

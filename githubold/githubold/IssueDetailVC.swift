@@ -201,9 +201,9 @@ final class IssueDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDeleg
     @objc private func stateTapped() {
         let closing = !issue.isClosed
         let noun = issue.isPullRequest ? "pull request" : "issue"
-        let a = UIAlertView(title: closing ? "Close this \(noun)?" : "Reopen this \(noun)?",
-                            message: "", delegate: self, cancelButtonTitle: "Cancel",
-                            otherButtonTitles: closing ? "Close" : "Reopen")
+        let a = Util.alert(title: closing ? "Close this \(noun)?" : "Reopen this \(noun)?",
+                           delegate: self, cancel: "Cancel",
+                           buttons: [closing ? "Close" : "Reopen"])
         a.tag = Alert.state
         a.show()
     }
@@ -234,10 +234,8 @@ final class IssueDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDeleg
             return
         }
 
-        let a = UIAlertView(title: "Merge #\(issue.number)?", message: "", delegate: self,
-                            cancelButtonTitle: "Cancel", otherButtonTitles: "Merge commit")
-        a.addButton(withTitle: "Squash")
-        a.addButton(withTitle: "Rebase")
+        let a = Util.alert(title: "Merge #\(issue.number)?", delegate: self, cancel: "Cancel",
+                           buttons: ["Merge commit", "Squash", "Rebase"])
         a.tag = Alert.merge
         a.show()
     }
