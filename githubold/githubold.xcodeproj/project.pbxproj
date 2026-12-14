@@ -8,19 +8,8 @@
 
 /* Begin PBXBuildFile section */
 		A34362D82FD764250064ADE1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A34362D72FD764250064ADE1 /* Assets.xcassets */; };
-		CU55C0022FD764260064ADE1 /* tab-repos.png in Resources */ = {isa = PBXBuildFile; fileRef = CU55C0012FD764260064ADE1 /* tab-repos.png */; };
 		CU77ED1C2FD764260064ADE1 /* logo-github@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = CU77ED1B2FD764260064ADE1 /* logo-github@2x.png */; };
 		CU77ED1A2FD764260064ADE1 /* logo-github.png in Resources */ = {isa = PBXBuildFile; fileRef = CU77ED192FD764260064ADE1 /* logo-github.png */; };
-		CU55C0042FD764260064ADE1 /* tab-repos@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = CU55C0032FD764260064ADE1 /* tab-repos@2x.png */; };
-		CU55C0062FD764260064ADE1 /* tab-search.png in Resources */ = {isa = PBXBuildFile; fileRef = CU55C0052FD764260064ADE1 /* tab-search.png */; };
-		CU55C0082FD764260064ADE1 /* tab-search@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = CU55C0072FD764260064ADE1 /* tab-search@2x.png */; };
-		CU55C0102FD764260064ADE1 /* tab-profile.png in Resources */ = {isa = PBXBuildFile; fileRef = CU55C0092FD764260064ADE1 /* tab-profile.png */; };
-		CU77ED042FD764260064ADE1 /* tab-notifications.png in Resources */ = {isa = PBXBuildFile; fileRef = CU77ED032FD764260064ADE1 /* tab-notifications.png */; };
-		CU55C0122FD764260064ADE1 /* tab-profile@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = CU55C0112FD764260064ADE1 /* tab-profile@2x.png */; };
-		CU77ED062FD764260064ADE1 /* tab-notifications@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = CU77ED052FD764260064ADE1 /* tab-notifications@2x.png */; };
-		CU66D0022FD764260064ADE1 /* Icon.png in Resources */ = {isa = PBXBuildFile; fileRef = CU66D0012FD764260064ADE1 /* Icon.png */; };
-		CU66D0042FD764260064ADE1 /* Icon@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = CU66D0032FD764260064ADE1 /* Icon@2x.png */; };
-		A34363012FD764270064ADE1 /* Default-568h@2x.png in Resources */ = {isa = PBXBuildFile; fileRef = A34363002FD764270064ADE1 /* Default-568h@2x.png */; };
 		A34362E22FD764250064ADE1 /* githuboldTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A34362E12FD764250064ADE1 /* githuboldTests.swift */; };
 		A34362EC2FD764250064ADE1 /* githuboldUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A34362EB2FD764250064ADE1 /* githuboldUITests.swift */; };
 		A34362EE2FD764250064ADE1 /* githuboldUITestsLaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A34362ED2FD764250064ADE1 /* githuboldUITestsLaunchTests.swift */; };
@@ -30,7 +19,6 @@
 		CU77E0042FD764260064ADE1 /* IssueListVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77E0032FD764260064ADE1 /* IssueListVC.swift */; };
 		CU77E0062FD764260064ADE1 /* IssueDetailVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77E0052FD764260064ADE1 /* IssueDetailVC.swift */; };
 		CU77ED022FD764260064ADE1 /* NotificationsVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED012FD764260064ADE1 /* NotificationsVC.swift */; };
-		CU77ED1E2FD764260064ADE1 /* BarToggle.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED1D2FD764260064ADE1 /* BarToggle.swift */; };
 		CU77ED182FD764260064ADE1 /* ActionsVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED172FD764260064ADE1 /* ActionsVC.swift */; };
 		CU77ED162FD764260064ADE1 /* Theme.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED152FD764260064ADE1 /* Theme.swift */; };
 		CU77ED142FD764260064ADE1 /* Toast.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED132FD764260064ADE1 /* Toast.swift */; };
@@ -40,11 +28,7 @@
 		CU77ED082FD764260064ADE1 /* RefPickerVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED072FD764260064ADE1 /* RefPickerVC.swift */; };
 		CU77EC022FD764260064ADE1 /* ComposeVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77EC012FD764260064ADE1 /* ComposeVC.swift */; };
 		A34362FF2FD764260064ADE1 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A34362FE2FD764260064ADE1 /* AppDelegate.swift */; };
-		CU21A0000000000000000002 /* CurlFetcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU21A0000000000000000001 /* CurlFetcher.swift */; };
-		CU21A0000000000000000004 /* curl_bridge.c in Sources */ = {isa = PBXBuildFile; fileRef = CU21A0000000000000000003 /* curl_bridge.c */; };
-		CU21A0000000000000000006 /* atomic_stubs.c in Sources */ = {isa = PBXBuildFile; fileRef = CU21A0000000000000000005 /* atomic_stubs.c */; };
-		CU21A0000000000000000008 /* atomic_stubs.S in Sources */ = {isa = PBXBuildFile; fileRef = CU21A0000000000000000007 /* atomic_stubs.S */; };
-		CU21A000000000000000000E /* cacert.pem in Resources */ = {isa = PBXBuildFile; fileRef = CU21A000000000000000000D /* cacert.pem */; };
+		CU21A0000000000000000002 /* HTTPClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU21A0000000000000000001 /* HTTPClient.swift */; };
 		CU22B0000000000000000002 /* GitHubAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU22B0000000000000000001 /* GitHubAPI.swift */; };
 		CU22B0000000000000000004 /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU22B0000000000000000003 /* Keychain.swift */; };
 		CU22B0000000000000000006 /* LoginVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU22B0000000000000000005 /* LoginVC.swift */; };
@@ -58,6 +42,10 @@
 		CU22B0000000000000000016 /* TreeVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU22B0000000000000000015 /* TreeVC.swift */; };
 		CU22B0000000000000000018 /* Util.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU22B0000000000000000017 /* Util.swift */; };
 		CU33B0000000000000002 /* CrashLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU33B0000000000000001 /* CrashLogger.swift */; };
+		CU9900000000000000000002 /* Icons.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU9900000000000000000001 /* Icons.swift */; };
+		CU9900000000000000000004 /* DocumentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU9900000000000000000003 /* DocumentView.swift */; };
+		CU9900000000000000000006 /* Demo.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU9900000000000000000005 /* Demo.swift */; };
+		CU9900000000000000000008 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = CU9900000000000000000007 /* LaunchScreen.storyboard */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -85,7 +73,6 @@
 		CU77E0032FD764260064ADE1 /* IssueListVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueListVC.swift; sourceTree = "<group>"; };
 		CU77E0052FD764260064ADE1 /* IssueDetailVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IssueDetailVC.swift; sourceTree = "<group>"; };
 		CU77ED012FD764260064ADE1 /* NotificationsVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "NotificationsVC.swift"; sourceTree = "<group>"; };
-		CU77ED1D2FD764260064ADE1 /* BarToggle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "BarToggle.swift"; sourceTree = "<group>"; };
 		CU77ED172FD764260064ADE1 /* ActionsVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ActionsVC.swift"; sourceTree = "<group>"; };
 		CU77ED152FD764260064ADE1 /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme.swift"; sourceTree = "<group>"; };
 		CU77ED132FD764260064ADE1 /* Toast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Toast.swift"; sourceTree = "<group>"; };
@@ -95,32 +82,15 @@
 		CU77ED072FD764260064ADE1 /* RefPickerVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RefPickerVC.swift"; sourceTree = "<group>"; };
 		CU77EC012FD764260064ADE1 /* ComposeVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposeVC.swift; sourceTree = "<group>"; };
 		A34362FE2FD764260064ADE1 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
-		CU55C0012FD764260064ADE1 /* tab-repos.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "tab-repos.png"; sourceTree = "<group>"; };
 		CU77ED1B2FD764260064ADE1 /* logo-github@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "logo-github@2x.png"; sourceTree = "<group>"; };
 		CU77ED192FD764260064ADE1 /* logo-github.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "logo-github.png"; sourceTree = "<group>"; };
-		CU55C0032FD764260064ADE1 /* tab-repos@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "tab-repos@2x.png"; sourceTree = "<group>"; };
-		CU55C0052FD764260064ADE1 /* tab-search.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "tab-search.png"; sourceTree = "<group>"; };
-		CU55C0072FD764260064ADE1 /* tab-search@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "tab-search@2x.png"; sourceTree = "<group>"; };
-		CU55C0092FD764260064ADE1 /* tab-profile.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "tab-profile.png"; sourceTree = "<group>"; };
-		CU77ED032FD764260064ADE1 /* tab-notifications.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "tab-notifications.png"; sourceTree = "<group>"; };
-		CU55C0112FD764260064ADE1 /* tab-profile@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "tab-profile@2x.png"; sourceTree = "<group>"; };
-		CU77ED052FD764260064ADE1 /* tab-notifications@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "tab-notifications@2x.png"; sourceTree = "<group>"; };
-		CU66D0012FD764260064ADE1 /* Icon.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Icon.png"; sourceTree = "<group>"; };
-		CU66D0032FD764260064ADE1 /* Icon@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Icon@2x.png"; sourceTree = "<group>"; };
-		A34363002FD764270064ADE1 /* Default-568h@2x.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Default-568h@2x.png"; sourceTree = "<group>"; };
 		A34362D72FD764250064ADE1 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A34362DD2FD764250064ADE1 /* githuboldTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = githuboldTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A34362E12FD764250064ADE1 /* githuboldTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = githuboldTests.swift; sourceTree = "<group>"; };
 		A34362E72FD764250064ADE1 /* githuboldUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = githuboldUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		A34362EB2FD764250064ADE1 /* githuboldUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = githuboldUITests.swift; sourceTree = "<group>"; };
 		A34362ED2FD764250064ADE1 /* githuboldUITestsLaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = githuboldUITestsLaunchTests.swift; sourceTree = "<group>"; };
-		CU21A0000000000000000001 /* CurlFetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CurlFetcher.swift; sourceTree = "<group>"; };
-		CU21A0000000000000000003 /* curl_bridge.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = curl_bridge.c; sourceTree = "<group>"; };
-		CU21A0000000000000000005 /* atomic_stubs.c */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.c; path = atomic_stubs.c; sourceTree = "<group>"; };
-		CU21A0000000000000000007 /* atomic_stubs.S */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.asm; path = atomic_stubs.S; sourceTree = "<group>"; };
-		CU21A0000000000000000009 /* curl_bridge.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = curl_bridge.h; sourceTree = "<group>"; };
-		CU21A000000000000000000B /* githubold-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "githubold-Bridging-Header.h"; sourceTree = "<group>"; };
-		CU21A000000000000000000D /* cacert.pem */ = {isa = PBXFileReference; lastKnownFileType = text; path = cacert.pem; sourceTree = "<group>"; };
+		CU21A0000000000000000001 /* HTTPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPClient.swift; sourceTree = "<group>"; };
 		CU22B0000000000000000001 /* GitHubAPI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GitHubAPI.swift; sourceTree = "<group>"; };
 		CU22B0000000000000000003 /* Keychain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Keychain.swift; sourceTree = "<group>"; };
 		CU22B0000000000000000005 /* LoginVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginVC.swift; sourceTree = "<group>"; };
@@ -134,6 +104,10 @@
 		CU22B0000000000000000015 /* TreeVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TreeVC.swift; sourceTree = "<group>"; };
 		CU22B0000000000000000017 /* Util.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Util.swift; sourceTree = "<group>"; };
 		CU33B0000000000000001 /* CrashLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CrashLogger.swift; sourceTree = "<group>"; };
+		CU9900000000000000000001 /* Icons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Icons.swift; sourceTree = "<group>"; };
+		CU9900000000000000000003 /* DocumentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DocumentView.swift; sourceTree = "<group>"; };
+		CU9900000000000000000005 /* Demo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Demo.swift; sourceTree = "<group>"; };
+		CU9900000000000000000007 /* LaunchScreen.storyboard */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; path = LaunchScreen.storyboard; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -184,17 +158,14 @@
 		A34362D42FD764210064ADE1 /* githubold */ = {
 			isa = PBXGroup;
 			children = (
-				CU21A0000000000000000001 /* CurlFetcher.swift */,
-				CU21A0000000000000000003 /* curl_bridge.c */,
-				CU21A0000000000000000005 /* atomic_stubs.c */,
-				CU21A0000000000000000007 /* atomic_stubs.S */,
-				CU21A0000000000000000009 /* curl_bridge.h */,
-				CU21A000000000000000000B /* githubold-Bridging-Header.h */,
-				CU21A000000000000000000D /* cacert.pem */,
+				CU21A0000000000000000001 /* HTTPClient.swift */,
+				CU9900000000000000000001 /* Icons.swift */,
+				CU9900000000000000000003 /* DocumentView.swift */,
+				CU9900000000000000000005 /* Demo.swift */,
+				CU9900000000000000000007 /* LaunchScreen.storyboard */,
 				A34362FE2FD764260064ADE1 /* AppDelegate.swift */,
 				CU77E0052FD764260064ADE1 /* IssueDetailVC.swift */,
 				CU77ED012FD764260064ADE1 /* NotificationsVC.swift */,
-				CU77ED1D2FD764260064ADE1 /* BarToggle.swift */,
 				CU77ED172FD764260064ADE1 /* ActionsVC.swift */,
 				CU77ED152FD764260064ADE1 /* Theme.swift */,
 				CU77ED132FD764260064ADE1 /* Toast.swift */,
@@ -220,17 +191,6 @@
 				CU22B0000000000000000013 /* SearchVC.swift */,
 				CU22B0000000000000000015 /* TreeVC.swift */,
 				CU22B0000000000000000017 /* Util.swift */,
-				A34363002FD764270064ADE1 /* Default-568h@2x.png */,
-				CU66D0032FD764260064ADE1 /* Icon@2x.png */,
-				CU66D0012FD764260064ADE1 /* Icon.png */,
-				CU55C0112FD764260064ADE1 /* tab-profile@2x.png */,
-				CU77ED052FD764260064ADE1 /* tab-notifications@2x.png */,
-				CU55C0092FD764260064ADE1 /* tab-profile.png */,
-				CU77ED032FD764260064ADE1 /* tab-notifications.png */,
-				CU55C0072FD764260064ADE1 /* tab-search@2x.png */,
-				CU55C0052FD764260064ADE1 /* tab-search.png */,
-				CU55C0032FD764260064ADE1 /* tab-repos@2x.png */,
-				CU55C0012FD764260064ADE1 /* tab-repos.png */,
 				CU77ED1B2FD764260064ADE1 /* logo-github@2x.png */,
 				CU77ED192FD764260064ADE1 /* logo-github.png */,
 				A34362D72FD764250064ADE1 /* Assets.xcassets */,
@@ -360,18 +320,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				A34362D82FD764250064ADE1 /* Assets.xcassets in Resources */,
-				CU21A000000000000000000E /* cacert.pem in Resources */,
-				A34363012FD764270064ADE1 /* Default-568h@2x.png in Resources */,
-				CU66D0042FD764260064ADE1 /* Icon@2x.png in Resources */,
-				CU66D0022FD764260064ADE1 /* Icon.png in Resources */,
-				CU55C0122FD764260064ADE1 /* tab-profile@2x.png in Resources */,
-				CU77ED062FD764260064ADE1 /* tab-notifications@2x.png in Resources */,
-				CU55C0102FD764260064ADE1 /* tab-profile.png in Resources */,
-				CU77ED042FD764260064ADE1 /* tab-notifications.png in Resources */,
-				CU55C0082FD764260064ADE1 /* tab-search@2x.png in Resources */,
-				CU55C0062FD764260064ADE1 /* tab-search.png in Resources */,
-				CU55C0042FD764260064ADE1 /* tab-repos@2x.png in Resources */,
-				CU55C0022FD764260064ADE1 /* tab-repos.png in Resources */,
+				CU9900000000000000000008 /* LaunchScreen.storyboard in Resources */,
 				CU77ED1C2FD764260064ADE1 /* logo-github@2x.png in Resources */,
 				CU77ED1A2FD764260064ADE1 /* logo-github.png in Resources */,
 			);
@@ -398,14 +347,13 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				CU21A0000000000000000002 /* CurlFetcher.swift in Sources */,
-				CU21A0000000000000000004 /* curl_bridge.c in Sources */,
-				CU21A0000000000000000006 /* atomic_stubs.c in Sources */,
-				CU21A0000000000000000008 /* atomic_stubs.S in Sources */,
+				CU21A0000000000000000002 /* HTTPClient.swift in Sources */,
+				CU9900000000000000000002 /* Icons.swift in Sources */,
+				CU9900000000000000000004 /* DocumentView.swift in Sources */,
+				CU9900000000000000000006 /* Demo.swift in Sources */,
 				A34362FF2FD764260064ADE1 /* AppDelegate.swift in Sources */,
 				CU77E0062FD764260064ADE1 /* IssueDetailVC.swift in Sources */,
 				CU77ED022FD764260064ADE1 /* NotificationsVC.swift in Sources */,
-				CU77ED1E2FD764260064ADE1 /* BarToggle.swift in Sources */,
 				CU77ED182FD764260064ADE1 /* ActionsVC.swift in Sources */,
 				CU77ED162FD764260064ADE1 /* Theme.swift in Sources */,
 				CU77ED142FD764260064ADE1 /* Toast.swift in Sources */,
@@ -518,7 +466,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 7.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 12.2;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
@@ -573,7 +521,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 7.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 12.2;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
@@ -587,22 +535,20 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
-				HEADER_SEARCH_PATHS = "$(SRCROOT)/ThirdParty/curl/include";
-				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/ThirdParty/curl/lib";
-				OTHER_LDFLAGS = "-lcurl -lssl -lcrypto -lz";
-				SWIFT_OBJC_BRIDGING_HEADER = "githubold/githubold-Bridging-Header.h";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = githubold;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = rousseaddict.githubold;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -615,22 +561,20 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CLANG_ENABLE_MODULES = YES;
-				HEADER_SEARCH_PATHS = "$(SRCROOT)/ThirdParty/curl/include";
-				LIBRARY_SEARCH_PATHS = "$(SRCROOT)/ThirdParty/curl/lib";
-				OTHER_LDFLAGS = "-lcurl -lssl -lcrypto -lz";
-				SWIFT_OBJC_BRIDGING_HEADER = "githubold/githubold-Bridging-Header.h";
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = githubold;
+				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0;
+				MARKETING_VERSION = 2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = rousseaddict.githubold;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = YES;
@@ -647,7 +591,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 7.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 12.2;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = rousseaddict.githuboldTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -666,7 +610,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 7.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 12.2;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = rousseaddict.githuboldTests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -684,7 +628,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 12.2;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = rousseaddict.githuboldUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -702,7 +646,7 @@
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
 				GENERATE_INFOPLIST_FILE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 15.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 12.2;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = rousseaddict.githuboldUITests;
 				PRODUCT_NAME = "$(TARGET_NAME)";

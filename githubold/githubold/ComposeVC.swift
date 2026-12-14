@@ -1,22 +1,15 @@
 import UIKit
 
-/// Modal editor for a comment body.
-///
-/// Not a `UIAlertView` with `alertViewStyle = .plainTextInput`: that gives a single-line
-/// field, and a comment is prose. This is the only screen in the app that takes free text
-/// of any length, so it owns the keyboard handling rather than pushing it into a helper.
+/// Modal editor for a comment body: GitHub-flavoured markdown, sent as typed.
 final class ComposeVC: UIViewController {
 
     var onSend: ((String) -> Void)?
 
-    private var textView: UITextView!
-    private var placeholder: UILabel!
+    private let textView = UITextView()
+    private let placeholder = UILabel()
     private var sendItem: UIBarButtonItem!
     private var prompt = ""
 
-    /// Built by a factory over the inherited initializers — see the note on `TreeVC.make`.
-    /// UIViewController is not affected by that bug, but keeping one shape across the app
-    /// means nobody has to remember which base classes are safe.
     static func make(title: String, prompt: String) -> ComposeVC {
         let vc = ComposeVC(nibName: nil, bundle: nil)
         vc.title = title
@@ -26,7 +19,13 @@ final class ComposeVC: UIViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        view.backgroundColor = UIColor.white
+        let c = Theme.ui
+        view.backgroundColor = c.background
+        if let bar = navigationController?.navigationBar {
+            bar.barStyle = c.isDark ? .black : .default
+            bar.barTintColor = c.bar
+            bar.titleTextAttributes = [.foregroundColor: c.label]
+        }
 
         navigationItem.leftBarButtonItem =
             UIBarButtonItem(barButtonSystemItem: .cancel, target: self, action: #selector(cancelTapped))
@@ -34,23 +33,32 @@ final class ComposeVC: UIViewController {
         sendItem.isEnabled = false
         navigationItem.rightBarButtonItem = sendItem
 
-        textView = UITextView(frame: view.bounds)
+        textView.frame = view.bounds
         textView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        textView.font = UIFont.systemFont(ofSize: 15)
+        textView.font = Theme.font(.body)
+        textView.adjustsFontForContentSizeCategory = true
+        textView.textColor = c.label
+        textView.backgroundColor = c.background
+        textView.keyboardAppearance = c.isDark ? .dark : .default
+        textView.textContainerInset = UIEdgeInsets(top: 14, left: 12, bottom: 14, right: 12)
+        textView.alwaysBounceVertical = true
         textView.delegate = self
         view.addSubview(textView)
 
         // UITextView has no placeholder before iOS 13, so it is a label parked on top.
-        placeholder = UILabel(frame: CGRect(x: 9, y: 8, width: view.bounds.width - 18, height: 20))
-        placeholder.autoresizingMask = [.flexibleWidth]
         placeholder.font = textView.font
-        placeholder.textColor = UIColor(white: 0.7, alpha: 1)
+        placeholder.textColor = c.tertiaryLabel
         placeholder.text = prompt
+        placeholder.translatesAutoresizingMaskIntoConstraints = false
         textView.addSubview(placeholder)
+        NSLayoutConstraint.activate([
+            placeholder.topAnchor.constraint(equalTo: textView.topAnchor, constant: 14),
+            placeholder.leadingAnchor.constraint(equalTo: textView.leadingAnchor, constant: 17),
+        ])
 
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardChanged(_:)),
-            name: UIResponder.keyboardWillShowNotification, object: nil)
+            name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardChanged(_:)),
             name: UIResponder.keyboardWillHideNotification, object: nil)
@@ -63,28 +71,34 @@ final class ComposeVC: UIViewController {
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
-    /// There is no `keyboardLayoutGuide` and no safe area here, so the keyboard frame is
-    /// converted into this view's coordinates and the text view is shortened by hand.
+    /// The text view keeps its frame; the keyboard becomes a bottom inset, so the caret
+    /// scrolls into view on its own.
     @objc private func keyboardChanged(_ note: Notification) {
-        guard let value = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue
-        else { return }
+        guard let value = note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue else { return }
         let kb = view.convert(value.cgRectValue, from: nil)
-        let overlap = max(0, view.bounds.maxY - kb.origin.y)
-        var f = view.bounds
-        f.size.height -= overlap
-        textView.frame = f
+        let overlap = note.name == UIResponder.keyboardWillHideNotification
+            ? 0 : max(0, view.bounds.maxY - kb.origin.y - view.safeAreaInsets.bottom)
+        textView.contentInset.bottom = overlap
+        textView.scrollIndicatorInsets.bottom = overlap
     }
 
     @objc private func cancelTapped() {
-        dismiss(animated: true, completion: nil)
+        let text = textView.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { dismiss(animated: true, completion: nil); return }
+        // A typed comment is not thrown away on a stray tap.
+        let sheet = UIAlertController(title: nil, message: nil, preferredStyle: .actionSheet)
+        sheet.addAction(UIAlertAction(title: "Discard Comment", style: .destructive) { [weak self] _ in
+            self?.dismiss(animated: true, completion: nil)
+        })
+        sheet.addAction(UIAlertAction(title: "Keep Editing", style: .cancel, handler: nil))
+        sheet.popoverPresentationController?.barButtonItem = navigationItem.leftBarButtonItem
+        present(sheet, animated: true, completion: nil)
     }
 
     @objc private func sendTapped() {
         let text = textView.text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
         guard !text.isEmpty else { return }
         // The presenter owns the request and the error reporting; this screen just closes.
-        // Keeping it open until the POST succeeds would strand the user behind a modal on
-        // a connection that takes seconds on an A5.
         dismiss(animated: true, completion: nil)
         onSend?(text)
     }

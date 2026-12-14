@@ -46,7 +46,7 @@ enum GitHubAPI {
     /// "application/vnd.github.html" to have GitHub server-render markdown for us.
     /// `useCache` enables conditional GETs (ETag) — free on the rate limit when unchanged.
     static func request(path: String,
-                        method: CurlFetcher.Method = .get,
+                        method: HTTPClient.Method = .get,
                         accept: String = "application/vnd.github+json",
                         body: Data? = nil,
                         useCache: Bool = true,
@@ -57,7 +57,7 @@ enum GitHubAPI {
         guard let url = URL(string: urlString) else {
             completion(.failure(.http(0, "Bad URL"))); return
         }
-        guard let token = Keychain.loadToken() else {
+        guard let token = Demo.isOn ? "demo" : Keychain.loadToken() else {
             completion(.failure(.notAuthenticated)); return
         }
 
@@ -67,19 +67,15 @@ enum GitHubAPI {
             "X-GitHub-Api-Version": apiVersion,
         ]
 
-        if body != nil {
-            headers["Content-Type"] = "application/json"
-        } else if method != .get {
-            // curl emits no Content-Length for a body-less CUSTOMREQUEST, and GitHub
-            // answers 411 to a PUT without one. Star/unstar are exactly that shape.
-            headers["Content-Length"] = "0"
-        }
+        // A body-less PUT still needs "Content-Length: 0"; HTTPClient sends an empty body
+        // for that, since URLSession owns the Content-Length header.
+        if body != nil { headers["Content-Type"] = "application/json" }
 
         // Conditional GET. Only meaningful for reads.
         let cached = (useCache && method == .get) ? ResponseCache.shared.load(urlString) : nil
         if let cached = cached { headers["If-None-Match"] = cached.etag }
 
-        CurlFetcher.request(url: url, method: method, headers: headers, body: body) { resp, err in
+        HTTPClient.request(url: url, method: method, headers: headers, body: body) { resp, err in
             if let err = err { completion(.failure(.transport(err))); return }
             guard let resp = resp else { completion(.failure(.badJSON)); return }
 
@@ -263,9 +259,7 @@ enum GitHubAPI {
     /// Raw file bytes.
     ///
     /// The `.raw` media type makes GitHub return the file itself instead of a JSON
-    /// envelope carrying base64 content — which matters because
-    /// -[NSData initWithBase64EncodedString:options:] is iOS 7+ and this binary runs on 6.
-    /// It also halves the transfer size on an already slow device.
+    /// envelope carrying base64 content, which is about a third smaller on the wire.
     static func fileRaw(_ fullName: String, path: String, ref: String? = nil,
                         completion: @escaping (Result<Data, GitHubError>) -> Void) {
         var p = "/repos/\(fullName)/contents/\(Util.escapePath(path))"

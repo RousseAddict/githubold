@@ -2,8 +2,8 @@ import UIKit
 
 /// Extension-driven syntax highlighting for the code viewer.
 ///
-/// Hand-rolled instead of UIWebView + highlight.js: a JavaScript highlighter needs a
-/// bundled asset payload and takes seconds to run on A5 hardware. This is a single
+/// Hand-rolled instead of a web view + highlight.js: a JavaScript highlighter needs a
+/// bundled asset payload and is slow on old hardware (it was written for an A5). This is a single
 /// O(n) pass over UTF-16 code units, so every span it produces is already an NSRange
 /// and needs no index conversion.
 enum Syntax {
@@ -32,8 +32,8 @@ enum Syntax {
         return c
     }
 
-    /// Lines past this are dropped. iOS 6 predates TextKit, and it is that older text
-    /// engine — not the tokenizer — that stalls on very long documents.
+    /// Lines past this are dropped: it is the text engine, not the tokenizer, that stalls
+    /// on very long documents (badly so on iOS 6, still noticeably on a 1 GB iPhone 5s).
     private static let maxLines = 8000
     /// Past this length the file renders in plain monospace with a gutter but no colour.
     private static let maxHighlightLength = 150_000
@@ -145,8 +145,8 @@ enum Syntax {
         }
 
         // The line-number gutter is baked into the same string rather than drawn in a
-        // second view: a separate gutter would need scroll synchronisation, and iOS 6's
-        // UITextView predates TextKit so there is no layout manager to hook for it.
+        // second view: a separate gutter would need scroll synchronisation, and the iOS 6
+        // build's UITextView had no TextKit layout manager to hook for it.
         let width = max(2, String(lines.count).count)
         var display = ""
         var gutters: [NSRange] = []

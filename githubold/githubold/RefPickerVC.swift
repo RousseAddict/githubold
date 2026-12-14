@@ -9,11 +9,10 @@ final class RefPickerVC: UITableViewController {
 
     private var refs: [GitRef] = []
     private var kind = GitHubAPI.RefKind.branches
-    private var picker: BarToggle!
-    private var stateView: ListStateView!
+    private let picker = UISegmentedControl(items: ["Branches", "Tags"])
+    private let stateView = ListStateView()
+    private var themed = -1
 
-    /// Factory on the inherited `init(style:)` — see the note in `TreeVC`: a custom
-    /// designated initializer on a UITableViewController subclass over-releases on iOS 6.
     static func make(fullName: String, currentRef: String,
                      onPick: @escaping (String) -> Void) -> RefPickerVC {
         let vc = RefPickerVC(style: .plain)
@@ -25,22 +24,33 @@ final class RefPickerVC: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Switch"
-        tableView.rowHeight = 44
+        navigationItem.largeTitleDisplayMode = .never
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 56
+        tableView.tableFooterView = UIView()
 
-        picker = BarToggle(items: ["Branches", "Tags"])
-        picker.onChange = { [weak self] _ in self?.kindChanged() }
+        picker.selectedSegmentIndex = 0
+        picker.addTarget(self, action: #selector(kindChanged), for: .valueChanged)
+        picker.frame.size.width = 200
         navigationItem.titleView = picker
 
-        stateView = ListStateView()
         stateView.onRetry = { [weak self] in self?.load() }
         stateView.attach(to: tableView)
 
         load()
     }
 
-    private func kindChanged() {
-        kind = picker.selectedIndex == 1 ? .tags : .branches
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard themed != Theme.revision else { return }
+        themed = Theme.revision
+        Theme.style(tableView)
+        stateView.applyTheme()
+        tableView.reloadData()
+    }
+
+    @objc private func kindChanged() {
+        kind = picker.selectedSegmentIndex == 1 ? .tags : .branches
         refs = []
         tableView.reloadData()
         load()
@@ -54,8 +64,7 @@ final class RefPickerVC: UITableViewController {
         let requested = kind
 
         GitHubAPI.refs(fullName, kind: requested) { [weak self] result in
-            guard let self = self else { return }
-            guard requested == self.kind else { return }
+            guard let self = self, requested == self.kind else { return }
 
             switch result {
             case .success(let list):
@@ -63,7 +72,7 @@ final class RefPickerVC: UITableViewController {
                 self.tableView.reloadData()
                 if list.isEmpty {
                     self.stateView.show(message: requested == .tags ? "No tags." : "No branches.",
-                                        canRetry: false)
+                                        canRetry: false, icon: requested == .tags ? .tag : .branch)
                 } else {
                     self.stateView.hide()
                 }
@@ -78,17 +87,19 @@ final class RefPickerVC: UITableViewController {
     }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let id = "RefCell"
-        let cell = tableView.dequeueReusableCell(withIdentifier: id)
-            ?? UITableViewCell(style: .subtitle, reuseIdentifier: id)
+        let cell = IconCell.dequeue(tableView, style: .subtitle, id: "RefCell")
         let r = refs[indexPath.row]
+        let c = Theme.ui
+        let current = r.name == currentRef
 
+        cell.setIcon(kind == .tags ? .tag : .branch, tint: current ? c.accent : c.secondaryLabel)
         cell.textLabel?.text = r.name
-        cell.textLabel?.font = UIFont.systemFont(ofSize: 14)
+        cell.textLabel?.font = Theme.font(.body, weight: current ? .semibold : .regular)
+        cell.textLabel?.lineBreakMode = .byTruncatingMiddle
         cell.detailTextLabel?.text = String(r.sha.prefix(7))
-        cell.detailTextLabel?.font = UIFont(name: "Courier", size: 11)
-        cell.detailTextLabel?.textColor = UIColor.gray
-        cell.accessoryType = r.name == currentRef ? .checkmark : .none
+        cell.detailTextLabel?.font = Theme.mono(12)
+        cell.detailTextLabel?.textColor = c.tertiaryLabel
+        cell.accessoryType = current ? .checkmark : .none
         return cell
     }
 

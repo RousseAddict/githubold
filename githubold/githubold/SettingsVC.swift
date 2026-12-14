@@ -1,30 +1,34 @@
 import UIKit
 
-/// Reading preferences, cache management, and rate-limit visibility.
+/// Appearance, reading text size, cache management, rate limit and version.
 ///
-/// The theme and text-size rows are checkmark lists rather than a segmented control or a
-/// slider: `UISwitch` cannot express three states, and a slider has no labels at these
-/// sizes. Both write straight through to `Theme`, which bumps a revision the reading
-/// screens compare on their next appearance.
-final class SettingsVC: UITableViewController, UIAlertViewDelegate {
+/// Theme and text size are checkmark lists rather than a segmented control or a slider:
+/// three themes and four sizes read better as named rows, each showing its own effect.
+final class SettingsVC: UITableViewController {
 
     private var cacheEntries = 0
     private var cacheBytes: Int64 = 0
     private var measured = false
 
-    /// Factory on the inherited `init(style:)` — see the note on `TreeVC.make`.
     static func make() -> SettingsVC {
         return SettingsVC(style: .grouped)
     }
 
+    private enum Section: Int, CaseIterable { case theme, text, cache, rate, about }
+    private static let themeModes: [Theme.Mode] = [.light, .sepia, .night]
+
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Settings"
+        navigationItem.largeTitleDisplayMode = .never
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 50
         measure()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        Theme.style(tableView)
         // The rate-limit rows go stale the moment any other screen makes a request.
         tableView.reloadData()
     }
@@ -41,98 +45,122 @@ final class SettingsVC: UITableViewController, UIAlertViewDelegate {
 
     // MARK: - Table
 
-    private static let themeModes: [Theme.Mode] = [.light, .sepia, .night]
-
-    override func numberOfSections(in tableView: UITableView) -> Int { return 4 }
+    override func numberOfSections(in tableView: UITableView) -> Int { return Section.allCases.count }
 
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
-        switch section {
-        case 0: return SettingsVC.themeModes.count
-        case 1: return Theme.scaleChoices.count
-        default: return 2
+        switch Section(rawValue: section)! {
+        case .theme: return SettingsVC.themeModes.count
+        case .text:  return Theme.scaleChoices.count
+        case .cache, .rate: return 2
+        case .about: return 1
         }
     }
 
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
-        switch section {
-        case 0: return "Reading theme"
-        case 1: return "Text size"
-        case 2: return "Cache"
-        default: return "Rate limit"
+        switch Section(rawValue: section)! {
+        case .theme: return "Appearance"
+        case .text:  return "Reading Text Size"
+        case .cache: return "Cache"
+        case .rate:  return "Rate Limit"
+        case .about: return nil
         }
     }
 
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
-        switch section {
-        case 0:
-            return "Applies to the README, issue threads, and the code viewer. Lists and "
-                + "bars keep the GitHub colours."
-        case 1:
-            return "Dynamic Type needs iOS 7, so this is a plain multiplier over the reading "
-                + "font sizes."
-        case 2:
-            return "Responses are stored with their ETag so repeat requests can be answered "
-                + "with a 304, which costs no rate-limit quota. Clearing only forces a "
-                + "refetch — nothing is lost."
-        default:
-            return "GitHub allows 5000 requests per hour for a personal access token."
+        switch Section(rawValue: section)! {
+        case .theme:
+            return "Night darkens the whole app, not only documents. iOS 12 has no system dark mode."
+        case .text:
+            return "Applies to READMEs, threads and code. Lists follow the iOS text size (Settings › Display & Brightness › Text Size)."
+        case .cache:
+            return "Responses are stored with their ETag so repeat requests are answered with a 304, which costs no rate-limit quota. Clearing only forces a refetch."
+        case .rate:
+            return "GitHub allows 5,000 requests per hour for a personal access token."
+        case .about:
+            return "An independent client, not affiliated with GitHub, Inc. It talks to api.github.com only, plus the images a README or thread embeds."
         }
     }
 
+    override func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
+        (view as? UITableViewHeaderFooterView)?.textLabel?.textColor = Theme.ui.secondaryLabel
+    }
+
+    override func tableView(_ tableView: UITableView, willDisplayFooterView view: UIView, forSection section: Int) {
+        (view as? UITableViewHeaderFooterView)?.textLabel?.textColor = Theme.ui.secondaryLabel
+    }
+
+    private static func swatch(_ mode: Theme.Mode) -> UIImage {
+        let (fill, stroke): (String, String) = {
+            switch mode {
+            case .light: return ("#FFFFFF", "#D0D7DE")
+            case .sepia: return ("#F7F0E1", "#C9B48C")
+            case .night: return ("#0D1117", "#30363D")
+            }
+        }()
+        let r = UIGraphicsImageRenderer(size: CGSize(width: 24, height: 24))
+        return r.image { _ in
+            let p = UIBezierPath(roundedRect: CGRect(x: 1, y: 1, width: 22, height: 22), cornerRadius: 6)
+            Theme.color(fill).setFill(); p.fill()
+            Theme.color(stroke).setStroke(); p.lineWidth = 1; p.stroke()
+            let aa = "Aa" as NSString
+            let attrs: [NSAttributedString.Key: Any] = [
+                .font: UIFont.systemFont(ofSize: 10, weight: .semibold),
+                .foregroundColor: Theme.color(mode == .night ? "#E6EDF3" : (mode == .sepia ? "#3B3228" : "#1F2328"))]
+            let s = aa.size(withAttributes: attrs)
+            aa.draw(at: CGPoint(x: 12 - s.width / 2, y: 12 - s.height / 2), withAttributes: attrs)
+        }.withRenderingMode(.alwaysOriginal)
+    }
+
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let id = "SettingCell"
-        let cell = tableView.dequeueReusableCell(withIdentifier: id)
-            ?? UITableViewCell(style: .value1, reuseIdentifier: id)
-
-        cell.textLabel?.font = UIFont.systemFont(ofSize: 15)
-        cell.textLabel?.textColor = UIColor.black
-        cell.textLabel?.textAlignment = .left
-        cell.detailTextLabel?.text = nil
-        // Reset too: the text-size rows below vary this per row, and a reused cell would
-        // otherwise carry the last sample size into an unrelated section.
-        cell.detailTextLabel?.font = UIFont.systemFont(ofSize: 15)
+        let cell = IconCell.dequeue(tableView, style: .value1, id: "SettingCell", grouped: true)
+        let c = Theme.ui
         cell.selectionStyle = .none
-        cell.accessoryType = .none
 
-        if indexPath.section == 0 {
+        switch Section(rawValue: indexPath.section)! {
+        case .theme:
             let m = SettingsVC.themeModes[indexPath.row]
+            cell.imageView?.image = SettingsVC.swatch(m)
             cell.textLabel?.text = m.name
             cell.accessoryType = Theme.mode == m ? .checkmark : .none
-            cell.selectionStyle = .blue
-        } else if indexPath.section == 1 {
+            cell.selectionStyle = .default
+        case .text:
             let percent = Theme.scaleChoices[indexPath.row]
             cell.textLabel?.text = Theme.scaleName(percent)
-            // The sample is drawn at the size it selects, so the row shows its own effect
-            // without having to leave Settings.
+            // The sample is drawn at the size it selects, so the row shows its own effect.
             cell.detailTextLabel?.text = "Aa"
-            cell.detailTextLabel?.font = UIFont.systemFont(ofSize: CGFloat(percent) * 15.0 / 100.0)
+            cell.detailTextLabel?.font = UIFont.systemFont(ofSize: CGFloat(percent) * 16.0 / 100.0)
             cell.accessoryType = Theme.scalePercent == percent ? .checkmark : .none
-            cell.selectionStyle = .blue
-        } else if indexPath.section == 2 {
+            cell.selectionStyle = .default
+        case .cache:
             if indexPath.row == 0 {
-                cell.textLabel?.text = "Cached responses"
-                // Clamped because Int is 32-bit on the armv7 slice; a cache this large is
-                // impossible under Caches/ eviction, but the conversion must not trap.
-                let bytes = Int(min(cacheBytes, Int64(Int32.max)))
+                cell.setIcon(.archive, tint: c.secondaryLabel)
+                cell.textLabel?.text = "Cached Responses"
                 cell.detailTextLabel?.text = measured
-                    ? "\(cacheEntries)  ·  \(Util.byteSize(bytes))"
+                    ? "\(cacheEntries)  ·  \(Util.byteSize(Int(min(cacheBytes, Int64(Int32.max)))))"
                     : "…"
             } else {
-                cell.textLabel?.text = "Clear cache"
-                cell.textLabel?.textColor = UIColor.red
+                cell.textLabel?.text = "Clear Cache"
+                cell.textLabel?.textColor = cacheEntries > 0 ? c.destructive : c.tertiaryLabel
                 cell.textLabel?.textAlignment = .center
-                cell.selectionStyle = .blue
+                cell.selectionStyle = cacheEntries > 0 ? .default : .none
             }
-        } else {
+        case .rate:
             if indexPath.row == 0 {
+                cell.setIcon(.gauge, tint: c.secondaryLabel)
                 cell.textLabel?.text = "Remaining"
                 cell.detailTextLabel?.text = GitHubAPI.rateRemaining.map { "\($0)" } ?? "unknown"
             } else {
+                cell.setIcon(.clock, tint: c.secondaryLabel)
                 cell.textLabel?.text = "Resets"
-                cell.detailTextLabel?.text = GitHubAPI.rateReset.map {
-                    Util.relativeTime($0).replacingOccurrences(of: " ago", with: "")
+                cell.detailTextLabel?.text = GitHubAPI.rateReset.map { reset -> String in
+                    reset > Date() ? "in \(max(1, Int(reset.timeIntervalSinceNow / 60))) min" : "now"
                 } ?? "unknown"
             }
+        case .about:
+            cell.setIcon(.info, tint: c.secondaryLabel)
+            cell.textLabel?.text = "githubold"
+            let v = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
+            cell.detailTextLabel?.text = "\(v) for iOS 12"
         }
         return cell
     }
@@ -140,29 +168,25 @@ final class SettingsVC: UITableViewController, UIAlertViewDelegate {
     override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
         tableView.deselectRow(at: indexPath, animated: true)
 
-        switch indexPath.section {
-        case 0:
+        switch Section(rawValue: indexPath.section)! {
+        case .theme:
             Theme.mode = SettingsVC.themeModes[indexPath.row]
-            // Whole section, not just the two rows: the checkmark moves off whichever row
-            // held it, and reloading by index is no cheaper for three rows.
+            Theme.style(tableView)
             tableView.reloadData()
-        case 1:
+        case .text:
             Theme.scalePercent = Theme.scaleChoices[indexPath.row]
             tableView.reloadData()
-        case 2:
+        case .cache:
             guard indexPath.row == 1, cacheEntries > 0 else { return }
-            Util.alert(title: "Clear cache?", delegate: self, cancel: "Cancel",
-                       buttons: ["Clear"]).show()
+            Util.confirm("Clear the cache?", message: "Every list is fetched again the next time it opens.",
+                         action: "Clear", destructive: true, from: self) { [weak self] in
+                ResponseCache.shared.clear()
+                // `size` runs on the same serial queue as `clear`, so this reports the
+                // state after the removal rather than racing it.
+                self?.measure()
+            }
         default:
             break
         }
-    }
-
-    func alertView(_ alertView: UIAlertView, clickedButtonAt buttonIndex: Int) {
-        guard buttonIndex != alertView.cancelButtonIndex else { return }
-        ResponseCache.shared.clear()
-        // `size` runs on the same serial queue as `clear`, so this reports the state
-        // after the removal rather than racing it.
-        measure()
     }
 }

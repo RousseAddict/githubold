@@ -1,11 +1,9 @@
 import Foundation
 
-// Models are hand-parsed from NSJSONSerialization dictionaries rather than Codable.
-// The app compiles with Swift 5.6 but ships the 5.1.5 runtime, and the sibling
-// projects all hand-parse; keeping that convention avoids relying on Codable's
-// runtime metadata behaving identically across that ABI gap.
+// Models are hand-parsed from NSJSONSerialization dictionaries rather than Codable, as
+// in the iOS 6 build this branch comes from (and its sibling projects).
 
-// NOTE ON IDs: this binary has an armv7 slice, where `Int` is 32-bit, and Swift's
+// NOTE ON IDs: the iOS 6 build had an armv7 slice, where `Int` is 32-bit, and Swift's
 // NSNumber-to-Int cast is value-preserving — `json["id"] as? Int` returns nil for any
 // value past 2_147_483_647. GitHub's issue-comment IDs crossed that in 2023, so guarding
 // an init on an `id` silently discards every recent object on a 32-bit device. None of
@@ -159,21 +157,10 @@ struct WorkflowRun {
 
     var isFinished: Bool { return status == "completed" }
 
-    /// Symbol and word for the row. Deliberately not colour-only: a segmented-control
-    /// title is tinted by the OS on iOS 7 and would drop any colour applied here.
+    /// The one word a row shows for where the run is or how it ended.
     var outcome: String {
         guard isFinished else { return status == "queued" ? "queued" : "running" }
         return conclusion ?? "done"
-    }
-
-    var symbol: String {
-        guard isFinished else { return "\u{25CB}" }        // ○ still going
-        switch conclusion ?? "" {
-        case "success":            return "\u{2713}"       // ✓
-        case "skipped", "neutral": return "\u{2013}"       // –
-        case "cancelled":          return "\u{2298}"       // ⊘
-        default:                   return "\u{2717}"       // ✗ failure, timed_out, …
-        }
     }
 
     init?(json: [String: Any]) {
@@ -243,6 +230,7 @@ struct Issue {
     let state: String            // "open" or "closed"
     let bodyHTML: String
     let authorLogin: String
+    let authorAvatarURL: String?
     let commentCount: Int
     let createdAt: Date?
     let updatedAt: Date?
@@ -279,6 +267,7 @@ struct Issue {
         self.state = "open"
         self.bodyHTML = ""
         self.authorLogin = ""
+        self.authorAvatarURL = nil
         self.commentCount = 0
         self.createdAt = nil
         self.updatedAt = nil
@@ -291,6 +280,28 @@ struct Issue {
         self.headRef = nil
     }
 
+    /// A copy with the pull-request fields replaced (see `withPullRequestFields`).
+    init(copying o: Issue, mergeable: Bool?, baseRef: String?, headRef: String?,
+         isDraft: Bool, isPullRequest: Bool) {
+        self.number = o.number
+        self.title = o.title
+        self.state = o.state
+        self.bodyHTML = o.bodyHTML
+        self.authorLogin = o.authorLogin
+        self.authorAvatarURL = o.authorAvatarURL
+        self.commentCount = o.commentCount
+        self.createdAt = o.createdAt
+        self.updatedAt = o.updatedAt
+        self.labels = o.labels
+        self.isPullRequest = isPullRequest
+        self.isMerged = o.isMerged
+        self.isDraft = isDraft
+        self.isLocked = o.isLocked
+        self.mergeable = mergeable
+        self.baseRef = baseRef
+        self.headRef = headRef
+    }
+
     init?(json: [String: Any]) {
         guard let number = json["number"] as? Int,
               let title = json["title"] as? String
@@ -299,6 +310,7 @@ struct Issue {
         self.title = title
         self.state = (json["state"] as? String) ?? "open"
         self.authorLogin = ((json["user"] as? [String: Any])?["login"] as? String) ?? ""
+        self.authorAvatarURL = (json["user"] as? [String: Any])?["avatar_url"] as? String
         self.commentCount = (json["comments"] as? Int) ?? 0
         self.createdAt = Util.date(from: json["created_at"] as? String)
         self.updatedAt = Util.date(from: json["updated_at"] as? String)
@@ -393,6 +405,7 @@ struct NotificationItem {
 
 struct Comment {
     let authorLogin: String
+    let authorAvatarURL: String?
     let bodyHTML: String
     let createdAt: Date?
 
@@ -400,6 +413,7 @@ struct Comment {
     /// thread. A deleted account even makes `user` null, so that can't be required either.
     init(json: [String: Any]) {
         self.authorLogin = ((json["user"] as? [String: Any])?["login"] as? String) ?? ""
+        self.authorAvatarURL = (json["user"] as? [String: Any])?["avatar_url"] as? String
         self.createdAt = Util.date(from: json["created_at"] as? String)
         if let html = json["body_html"] as? String {
             self.bodyHTML = html

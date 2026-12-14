@@ -1,249 +1,215 @@
 import UIKit
 
-/// One issue / pull request: header, body, and the whole comment thread.
+/// One issue / pull request: a native header (state, title, branches, merge), then the
+/// body and the whole comment thread as one GitHub-rendered document, and a toolbar for
+/// commenting and closing.
 ///
-/// The conversation is rendered as a single HTML document in one UIWebView rather than a
-/// table of per-comment web views. GitHub already hands back rendered HTML for each body
-/// (`.full+json` media type), and a UIWebView per row would mean N JavaScriptCore contexts
-/// — on an A5 that is what makes a 40-comment thread unusable.
-final class IssueDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDelegate {
+/// The thread is one HTML document in one web view rather than a table of per-comment
+/// web views: GitHub already hands back rendered HTML for each body (`.full+json`).
+final class IssueDetailVC: UIViewController {
 
     private let repoFullName: String
     private var issue: Issue
 
-    private let header = UIView()
-    private let titleLabel = UILabel()
-    private let stateLabel = UILabel()
-    private let metaLabel = UILabel()
-    private let branchLabel = UILabel()
-    private let mergeButton = UIButton(type: .roundedRect)
-    private let webView = UIWebView()
-    private let stateView = ListStateView()
-
+    private let doc = DocumentView()
+    private let header = IssueHeaderView()
     private var comments: [Comment] = []
+    private var commentsFailed = false
+    private var hasRendered = false
     /// -1 until the thread has been rendered once; compared against `Theme.revision` to
     /// redraw after a reading-theme change made while this screen was in the nav stack.
     private var renderedRevision = -1
-    /// Set while a tap on Merge is waiting on a refetch of `mergeable`, so the alert is
+    /// Set while a tap on Merge is waiting on a refetch of `mergeable`, so the sheet is
     /// raised once the answer arrives instead of the tap silently doing nothing.
     private var mergeAfterRefresh = false
+    private var busy = false
 
     init(repoFullName: String, issue: Issue) {
         self.repoFullName = repoFullName
         self.issue = issue
         super.init(nibName: nil, bundle: nil)
+        hidesBottomBarWhenPushed = true
     }
     required init?(coder: NSCoder) { fatalError("not used") }
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "#\(issue.number)"
-        view.backgroundColor = UIColor.white
+        // The number is in the header, next to the state.
+        title = issue.isPullRequest ? "Pull Request" : "Issue"
+        navigationItem.largeTitleDisplayMode = .never
 
-        buildHeader()
+        doc.frame = view.bounds
+        doc.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        doc.onLink = { [weak self] url in
+            guard let self = self else { return }
+            Util.open(url, from: self)
+        }
+        doc.onContentProcessTerminated = { [weak self] in self?.render() }
+        doc.stateView.onRetry = { [weak self] in self?.load() }
+        view.addSubview(doc)
 
-        webView.frame = CGRect(x: 0, y: header.frame.maxY,
-                               width: view.bounds.width,
-                               height: view.bounds.height - header.frame.maxY)
-        webView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        webView.delegate = self
-        webView.dataDetectorTypes = []
-        webView.scalesPageToFit = false
-        view.addSubview(webView)
+        header.onMerge = { [weak self] in self?.mergeTapped() }
+        header.configure(issue: issue, repoFullName: repoFullName)
+        doc.setHeader(header)
 
-        // An opaque overlay on the web view rather than a table backgroundView — there is
-        // no table here, and it has to cover whatever the web view last drew.
-        stateView.frame = webView.frame
-        stateView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        stateView.onRetry = { [weak self] in self?.load() }
-        stateView.hide()
-        view.addSubview(stateView)
-
-        applyTheme()
+        updateToolbar()
         load()
     }
 
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
+        if let nav = navigationController {
+            Theme.styleToolbar(nav.toolbar)
+            nav.setToolbarHidden(false, animated: animated)
+        }
         guard renderedRevision != Theme.revision else { return }
-        applyTheme()
-        // Only if the thread has already been drawn once — otherwise `load` is still in
-        // flight and will render on its own.
-        if renderedRevision != -1 { render() }
+        view.backgroundColor = Theme.color(Theme.palette.background)
+        doc.applyTheme()
+        header.configure(issue: issue, repoFullName: repoFullName)
+        doc.headerDidChange()
+        if hasRendered { render() } else { renderedRevision = Theme.revision }
     }
 
-    private func applyTheme() {
-        let background = Theme.color(Theme.palette.background)
-        view.backgroundColor = background
-        webView.isOpaque = false
-        webView.backgroundColor = background
-        stateView.applyReadingTheme()
+    override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        navigationController?.setToolbarHidden(true, animated: animated)
     }
 
-    /// The header is 20pt taller for a pull request, to carry the base ← head line. The
-    /// height is fixed at build time from `isPullRequest`, which is known even on the stub
-    /// pushed from a notification — so the web view below never has to be re-laid out.
-    private func buildHeader() {
-        let height: CGFloat = issue.isPullRequest ? 104 : 84
-        header.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: height)
-        header.autoresizingMask = [.flexibleWidth]
-        header.backgroundColor = UIColor(white: 0.97, alpha: 1)
-        view.addSubview(header)
-
-        stateLabel.frame = CGRect(x: 12, y: 8, width: 76, height: 18)
-        stateLabel.font = UIFont.boldSystemFont(ofSize: 10)
-        stateLabel.textColor = UIColor.white
-        stateLabel.textAlignment = .center
-        header.addSubview(stateLabel)
-
-        titleLabel.frame = CGRect(x: 12, y: 30, width: header.bounds.width - 24, height: 34)
-        titleLabel.autoresizingMask = [.flexibleWidth]
-        titleLabel.font = UIFont.boldSystemFont(ofSize: 14)
-        titleLabel.textColor = UIColor(white: 0.12, alpha: 1)
-        titleLabel.numberOfLines = 2
-        header.addSubview(titleLabel)
-
-        metaLabel.frame = CGRect(x: 12, y: 66, width: header.bounds.width - 24, height: 14)
-        metaLabel.autoresizingMask = [.flexibleWidth]
-        metaLabel.font = UIFont.systemFont(ofSize: 11)
-        metaLabel.textColor = UIColor.gray
-        header.addSubview(metaLabel)
-
-        if issue.isPullRequest {
-            branchLabel.frame = CGRect(x: 12, y: 84, width: header.bounds.width - 24, height: 14)
-            branchLabel.autoresizingMask = [.flexibleWidth]
-            branchLabel.font = UIFont.systemFont(ofSize: 11)
-            branchLabel.textColor = UIColor.darkGray
-            header.addSubview(branchLabel)
-
-            // Sits beside the state badge, which only occupies the left 76pt of that row.
-            mergeButton.frame = CGRect(x: header.bounds.width - 100, y: 2, width: 88, height: 28)
-            mergeButton.autoresizingMask = [.flexibleLeftMargin]
-            mergeButton.setTitle("Merge", for: .normal)
-            mergeButton.addTarget(self, action: #selector(mergeTapped), for: .touchUpInside)
-            mergeButton.isHidden = true
-            header.addSubview(mergeButton)
-        }
-
-        applyIssue()
-    }
-
-    private func applyIssue() {
-        titleLabel.text = issue.title
-        stateLabel.text = issue.stateWord
-        stateLabel.backgroundColor = IssueCell.color(for: issue)
-
-        var parts: [String] = []
-        if !issue.authorLogin.isEmpty { parts.append(issue.authorLogin) }
-        if let d = issue.createdAt { parts.append("opened \(Util.relativeTime(d))") }
-        if !issue.labels.isEmpty { parts.append(issue.labels.map { $0.name }.joined(separator: ", ")) }
-        metaLabel.text = parts.joined(separator: "  ·  ")
-
-        if issue.isPullRequest {
-            // base and head only arrive from /pulls/N, so this stays blank for the one
-            // round trip a notification stub spends before the real object lands.
-            if let base = issue.baseRef, let head = issue.headRef {
-                branchLabel.text = "\(head)  →  \(base)"
-            }
-            mergeButton.isHidden = issue.isMerged || issue.isClosed
-        }
-        updateActionButtons()
-    }
-
-    // MARK: - Write actions
+    // MARK: - Toolbar
 
     /// A merged PR gets no state button: GitHub answers 405 to reopening one, and closing
     /// it again is meaningless. Commenting stays available.
-    private func updateActionButtons() {
-        var items = [UIBarButtonItem(title: "Comment", style: .plain,
-                                     target: self, action: #selector(commentTapped))]
+    private func updateToolbar() {
+        let c = Theme.ui
+        var items: [UIBarButtonItem] = []
         if !issue.isMerged {
-            items.append(UIBarButtonItem(title: issue.isClosed ? "Reopen" : "Close",
-                                         style: .plain, target: self,
-                                         action: #selector(stateTapped)))
+            let noun = issue.isPullRequest ? "Pull Request" : "Issue"
+            let state = UIBarButtonItem(title: issue.isClosed ? "Reopen \(noun)" : "Close \(noun)",
+                                        style: .plain, target: self, action: #selector(stateTapped))
+            state.tintColor = issue.isClosed ? c.open : c.destructive
+            items.append(state)
         }
-        // Right-most item first, so "Comment" lands on the outside edge.
-        navigationItem.rightBarButtonItems = items
+        items.append(UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil))
+        let compose = UIBarButtonItem(barButtonSystemItem: .compose, target: self, action: #selector(commentTapped))
+        items.append(compose)
+        items.forEach { $0.isEnabled = !busy }
+        setToolbarItems(items, animated: false)
     }
 
-    private func setActionsEnabled(_ enabled: Bool) {
-        navigationItem.rightBarButtonItems?.forEach { $0.isEnabled = enabled }
+    private func setBusy(_ b: Bool) {
+        busy = b
+        updateToolbar()
+        header.setMergeBusy(b)
     }
+
+    // MARK: - Comment
 
     @objc private func commentTapped() {
-        let compose = ComposeVC.make(title: "Comment on #\(issue.number)",
-                                     prompt: "Leave a comment")
+        let compose = ComposeVC.make(title: "Comment on #\(issue.number)", prompt: "Leave a comment")
         compose.onSend = { [weak self] text in self?.postComment(text) }
-        // Wrapped in a nav controller so the modal has a bar for Cancel / Send.
-        present(UINavigationController(rootViewController: compose), animated: true, completion: nil)
+        let nav = UINavigationController(rootViewController: compose)
+        nav.modalPresentationStyle = .formSheet
+        present(nav, animated: true, completion: nil)
     }
 
     private func postComment(_ text: String) {
-        setActionsEnabled(false)
+        setBusy(true)
         GitHubAPI.addComment(repoFullName, number: issue.number, body: text) { [weak self] result in
             guard let self = self else { return }
-            self.setActionsEnabled(true)
+            self.setBusy(false)
             switch result {
             case .success(let comment):
-                // The POST response is the created comment in full, so the thread is
-                // appended to locally rather than refetched.
+                // The POST response is the created comment in full (with body_html), so
+                // the thread is appended to locally rather than refetched.
                 self.comments.append(comment)
-                self.render()
-                Toast.show("Comment posted", from: self)
+                self.render(scrollToEnd: true)
+                Toast.show("Comment posted", icon: .comment, from: self)
             case .failure(let err):
                 Util.showError(err.localizedDescription)
             }
         }
     }
 
-    /// Both directions are confirmed. Unlike a star, either one is a visible event on a
-    /// shared thread that everyone watching the issue is notified about.
+    // MARK: - Close / reopen
+
+    /// Both directions are confirmed: either is a visible event on a shared thread that
+    /// everyone watching it is notified about.
     @objc private func stateTapped() {
         let closing = !issue.isClosed
         let noun = issue.isPullRequest ? "pull request" : "issue"
-        let a = Util.alert(title: closing ? "Close this \(noun)?" : "Reopen this \(noun)?",
-                           delegate: self, cancel: "Cancel",
-                           buttons: [closing ? "Close" : "Reopen"])
-        a.tag = Alert.state
-        a.show()
+        Util.confirm(closing ? "Close this \(noun)?" : "Reopen this \(noun)?",
+                     action: closing ? "Close" : "Reopen", destructive: closing, from: self) { [weak self] in
+            self?.setState(closing ? .closed : .open)
+        }
+    }
+
+    private func setState(_ state: GitHubAPI.IssueState) {
+        setBusy(true)
+        GitHubAPI.setIssueState(repoFullName, number: issue.number, state: state) { [weak self] result in
+            guard let self = self else { return }
+            self.setBusy(false)
+            switch result {
+            case .success(let updated):
+                // PATCH /issues/N returns the issue shape, which lacks a PR's branches and
+                // mergeability: keep those from what is already on screen.
+                self.issue = self.issue.isPullRequest ? self.merge(updated) : updated
+                self.applyIssue()
+                Toast.show(updated.isClosed ? "Closed" : "Reopened", from: self)
+            case .failure(let err):
+                Util.showError(err.localizedDescription)
+            }
+        }
+    }
+
+    private func merge(_ fresh: Issue) -> Issue {
+        return fresh.withPullRequestFields(from: issue)
     }
 
     // MARK: - Merge
 
-    private enum Alert { static let state = 1; static let merge = 2 }
-
-    @objc private func mergeTapped() {
+    private func mergeTapped() {
         // `mergeable` is computed in the background and comes back null until the check
         // finishes — which is not "no". One refetch is enough in practice; if it is still
         // null after that, say so rather than sending a merge that would 405.
         guard let mergeable = issue.mergeable else {
             if mergeAfterRefresh {
-                Util.showError("GitHub is still checking whether this can be merged. Try again in a moment.")
                 mergeAfterRefresh = false
+                Util.showError("GitHub is still checking whether this can be merged. Try again in a moment.",
+                               title: "Not Ready")
                 return
             }
             mergeAfterRefresh = true
-            mergeButton.isEnabled = false
+            header.setMergeBusy(true)
             refreshIssue()
             return
         }
         mergeAfterRefresh = false
 
         guard mergeable else {
-            Util.showError("This pull request has conflicts and cannot be merged from here.")
+            Util.showError("This pull request has conflicts and can't be merged from here.",
+                           title: "Can't Merge")
             return
         }
 
-        let a = Util.alert(title: "Merge #\(issue.number)?", delegate: self, cancel: "Cancel",
-                           buttons: ["Merge commit", "Squash", "Rebase"])
-        a.tag = Alert.merge
-        a.show()
+        let sheet = UIAlertController(title: "Merge #\(issue.number)", message: issue.title,
+                                      preferredStyle: .actionSheet)
+        let methods: [(String, GitHubAPI.MergeMethod)] = [
+            ("Create a Merge Commit", .merge), ("Squash and Merge", .squash), ("Rebase and Merge", .rebase)]
+        for (title, method) in methods {
+            sheet.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                self?.merge(method)
+            })
+        }
+        sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))
+        sheet.popoverPresentationController?.sourceView = header.mergeAnchor
+        sheet.popoverPresentationController?.sourceRect = header.mergeAnchor.bounds
+        present(sheet, animated: true, completion: nil)
     }
 
     private func refreshIssue() {
         GitHubAPI.issue(repoFullName, number: issue.number, kind: .pulls) { [weak self] result in
             guard let self = self else { return }
-            self.mergeButton.isEnabled = true
+            self.header.setMergeBusy(false)
             switch result {
             case .success(let full):
                 self.issue = full
@@ -257,59 +223,37 @@ final class IssueDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDeleg
     }
 
     private func merge(_ method: GitHubAPI.MergeMethod) {
-        setActionsEnabled(false)
-        mergeButton.isEnabled = false
+        setBusy(true)
         GitHubAPI.mergePullRequest(repoFullName, number: issue.number, method: method) { [weak self] result in
             guard let self = self else { return }
-            self.setActionsEnabled(true)
-            self.mergeButton.isEnabled = true
+            self.setBusy(false)
             switch result {
             case .success:
                 // The merge response carries only the resulting sha, so the PR is refetched
                 // to pick up merged/closed and redraw the header from real state.
-                Toast.show("Merged", from: self)
+                Toast.show("Merged", icon: .merged, from: self)
                 self.refreshIssue()
             case .failure(let err):
-                // 405 (not mergeable) and 409 (head moved) arrive as .http carrying
-                // GitHub's own explanation, which is better than anything invented here.
+                // 405 (not mergeable) and 409 (head moved) carry GitHub's own explanation.
                 Util.showError(err.localizedDescription)
             }
         }
     }
 
-    func alertView(_ alertView: UIAlertView, clickedButtonAt buttonIndex: Int) {
-        guard buttonIndex != alertView.cancelButtonIndex else { return }
+    // MARK: - Loading
 
-        if alertView.tag == Alert.merge {
-            let methods: [GitHubAPI.MergeMethod] = [.merge, .squash, .rebase]
-            let i = buttonIndex - 1                 // 0 is Cancel
-            guard i >= 0 && i < methods.count else { return }
-            merge(methods[i])
-            return
-        }
-
-        setActionsEnabled(false)
-        GitHubAPI.setIssueState(repoFullName, number: issue.number,
-                                state: issue.isClosed ? .open : .closed) { [weak self] result in
-            guard let self = self else { return }
-            self.setActionsEnabled(true)
-            switch result {
-            case .success(let updated):
-                self.issue = updated
-                self.applyIssue()
-                Toast.show(updated.isClosed ? "Closed" : "Reopened", from: self)
-            case .failure(let err):
-                Util.showError(err.localizedDescription)
-            }
-        }
+    private func applyIssue() {
+        header.configure(issue: issue, repoFullName: repoFullName)
+        doc.headerDidChange()
+        updateToolbar()
     }
 
-    /// Two sequential requests, not parallel: `CurlFetcher` serialises every transfer
-    /// behind one lock anyway (this static OpenSSL has no threading callbacks), so firing
-    /// both at once would only queue them while making the failure paths harder to follow.
+    /// The issue first, then its comments: the comment count decides whether the second
+    /// request is needed at all.
     private func load() {
-        stateView.showLoading()
-        GitHubAPI.issue(repoFullName, number: issue.number, kind: issue.isPullRequest ? .pulls : .issues) { [weak self] result in
+        doc.stateView.showLoading()
+        GitHubAPI.issue(repoFullName, number: issue.number,
+                        kind: issue.isPullRequest ? .pulls : .issues) { [weak self] result in
             guard let self = self else { return }
             switch result {
             case .success(let full):
@@ -317,57 +261,265 @@ final class IssueDetailVC: UIViewController, UIWebViewDelegate, UIAlertViewDeleg
                 self.applyIssue()
                 self.loadComments()
             case .failure(let err):
-                self.stateView.show(message: err.localizedDescription, canRetry: true)
+                self.doc.stateView.show(message: err.localizedDescription, canRetry: true)
             }
         }
     }
 
     private func loadComments() {
-        guard issue.commentCount > 0 else { stateView.hide(); render(); return }
+        guard issue.commentCount > 0 else { doc.stateView.hide(); render(); return }
         GitHubAPI.issueComments(repoFullName, number: issue.number) { [weak self] result in
             guard let self = self else { return }
-            self.stateView.hide()
+            self.doc.stateView.hide()
             // A failure here is not fatal — show the body and say the thread is missing.
-            if case .success(let list) = result { self.comments = list }
+            switch result {
+            case .success(let list): self.comments = list; self.commentsFailed = false
+            case .failure: self.commentsFailed = true
+            }
             self.render()
         }
     }
 
-    private func render() {
-        var html = "<div class=\"c\"><div class=\"h\">\(Util.escapeHTML(issue.authorLogin))"
-        if let d = issue.createdAt { html += " · \(Util.escapeHTML(Util.relativeTime(d)))" }
-        html += "</div>"
-        html += issue.bodyHTML.isEmpty ? "<p class=\"e\">No description.</p>" : issue.bodyHTML
-        html += "</div>"
+    private func avatarTag(_ url: String?, _ login: String) -> String {
+        guard let u = url, !u.isEmpty else {
+            return "<span class=\"av ph\">\(Util.escapeHTML(String(login.prefix(1)).uppercased()))</span>"
+        }
+        let src = u.hasPrefix("http") ? u + (u.contains("?") ? "&" : "?") + "s=48" : u
+        return "<img class=\"av\" src=\"\(Util.escapeHTML(src))\">"
+    }
 
-        for c in comments {
-            html += "<div class=\"c\"><div class=\"h\">\(Util.escapeHTML(c.authorLogin))"
-            if let d = c.createdAt { html += " · \(Util.escapeHTML(Util.relativeTime(d)))" }
-            html += "</div>\(c.bodyHTML)</div>"
+    private func card(login: String, avatar: String?, date: Date?, verb: String, body: String) -> String {
+        var html = "<div class=\"c\"><div class=\"h\">\(avatarTag(avatar, login))"
+        html += "<b>\(Util.escapeHTML(login.isEmpty ? "ghost" : login))</b> \(verb)"
+        if let d = date { html += " <span>\(Util.escapeHTML(Util.relativeTime(d)))</span>" }
+        html += "</div><div class=\"c-body\">\(body)</div></div>"
+        return html
+    }
+
+    private func render(scrollToEnd: Bool = false) {
+        var html = ""
+        if !issue.labels.isEmpty {
+            html += "<div class=\"labels\">"
+            for l in issue.labels {
+                let bg = "#" + l.colorHex
+                let fg = IssueHeaderView.isLight(l.colorHex) ? "#1F2328" : "#FFFFFF"
+                html += "<span class=\"lbl\" style=\"background:\(bg);color:\(fg)\">\(Util.escapeHTML(l.name))</span>"
+            }
+            html += "</div>"
         }
 
-        if comments.isEmpty && issue.commentCount > 0 {
-            html += "<p class=\"e\">Couldn't load the \(issue.commentCount) comments.</p>"
+        let body = issue.bodyHTML.isEmpty ? "<p class=\"e\">No description provided.</p>" : issue.bodyHTML
+        html += card(login: issue.authorLogin, avatar: issue.authorAvatarURL, date: issue.createdAt,
+                     verb: "opened", body: body)
+        for c in comments {
+            html += card(login: c.authorLogin, avatar: c.authorAvatarURL, date: c.createdAt,
+                         verb: "commented", body: c.bodyHTML)
+        }
+        if commentsFailed {
+            html += "<p class=\"e\">Couldn't load the \(issue.commentCount) comments. Pull back to this screen to retry.</p>"
         }
 
         let p = Theme.palette
         let css = """
-        .c { border:1px solid \(p.border); border-radius:4px; margin-bottom:12px; }
+        .labels { margin:0 0 14px; }
+        .lbl { display:inline-block; padding:2px 10px; margin:0 4px 6px 0; border-radius:12px;
+               font-size:12px; font-weight:600; line-height:18px; }
+        .c { border:1px solid \(p.border); border-radius:10px; margin:0 0 16px; overflow:hidden; }
         .c .h { background:\(p.codeBackground); border-bottom:1px solid \(p.border);
-                padding:5px 8px; font-size:0.8em; color:\(p.secondary); }
-        .c > *:not(.h) { margin-left:8px; margin-right:8px; }
+                padding:8px 12px; font-size:14px; color:\(p.secondary); line-height:24px; }
+        .c .h b { color:\(p.text); font-weight:600; }
+        .av { width:24px; height:24px; border-radius:12px; vertical-align:middle; margin-right:8px;
+              display:inline-block; }
+        .av.ph { background:\(p.border); color:\(p.text); text-align:center; font-size:12px;
+                 line-height:24px; font-weight:600; }
+        .c-body { padding:12px 14px 2px; }
+        .c-body img { max-width:100%; }
         """
         renderedRevision = Theme.revision
-        webView.loadHTMLString(Util.htmlDocument(html, extraCSS: css),
-                               baseURL: URL(string: "https://github.com/"))
+        hasRendered = true
+        let base = URL(string: "https://github.com/\(repoFullName)/issues/\(issue.number)")
+        doc.load(html: Util.htmlDocument(html, extraCSS: css), baseURL: base,
+                 keepOffset: !scrollToEnd,
+                 completion: scrollToEnd ? { [weak self] in self?.doc.scrollToBottom() } : nil)
+    }
+}
+
+// MARK: - Header
+
+/// State pill, title, author line, the PR's branches and the merge button.
+final class IssueHeaderView: UIView {
+
+    var onMerge: (() -> Void)?
+
+    private let statePill = UIButton(type: .custom)
+    private let numberLabel = UILabel()
+    private let titleLabel = UILabel()
+    private let metaLabel = UILabel()
+    private let branchLabel = UILabel()
+    private let mergeButton = UIButton(type: .custom)
+    private let mergeSpinner = UIActivityIndicatorView(style: .white)
+    private let rule = UIView()
+
+    /// Where the merge sheet points on an iPad.
+    var mergeAnchor: UIView { return mergeButton }
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+
+        statePill.isUserInteractionEnabled = false
+        statePill.titleLabel?.font = Theme.font(.subheadline, weight: .semibold)
+        statePill.contentEdgeInsets = UIEdgeInsets(top: 5, left: 10, bottom: 5, right: 14)
+        statePill.titleEdgeInsets = UIEdgeInsets(top: 0, left: 4, bottom: 0, right: -4)
+        statePill.layer.cornerRadius = 15
+        statePill.tintColor = .white
+        statePill.setTitleColor(.white, for: .normal)
+
+        numberLabel.font = Theme.font(.title3)
+
+        let topRow = UIStackView(arrangedSubviews: [statePill, numberLabel, UIView()])
+        topRow.spacing = 10
+        topRow.alignment = .center
+
+        titleLabel.font = Theme.font(.title2, weight: .semibold)
+        titleLabel.numberOfLines = 0
+        titleLabel.adjustsFontForContentSizeCategory = true
+
+        metaLabel.font = Theme.font(.subheadline)
+        metaLabel.numberOfLines = 0
+
+        branchLabel.numberOfLines = 0
+
+        mergeButton.setTitle("Merge Pull Request", for: .normal)
+        mergeButton.setImage(Icon.merged.image(18), for: .normal)
+        mergeButton.imageEdgeInsets = UIEdgeInsets(top: 0, left: -6, bottom: 0, right: 6)
+        mergeButton.addTarget(self, action: #selector(mergeTapped), for: .touchUpInside)
+        mergeButton.heightAnchor.constraint(greaterThanOrEqualToConstant: 46).isActive = true
+        mergeSpinner.hidesWhenStopped = true
+        mergeSpinner.translatesAutoresizingMaskIntoConstraints = false
+        mergeButton.addSubview(mergeSpinner)
+        NSLayoutConstraint.activate([
+            mergeSpinner.trailingAnchor.constraint(equalTo: mergeButton.trailingAnchor, constant: -16),
+            mergeSpinner.centerYAnchor.constraint(equalTo: mergeButton.centerYAnchor),
+        ])
+
+        let stack = UIStackView(arrangedSubviews: [topRow, titleLabel, metaLabel, branchLabel, mergeButton])
+        stack.axis = .vertical
+        stack.spacing = 10
+        stack.setCustomSpacing(14, after: branchLabel)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        rule.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(rule)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 16),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            rule.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: 16),
+            rule.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 16),
+            rule.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
+            rule.heightAnchor.constraint(equalToConstant: 1 / UIScreen.main.scale),
+            rule.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
+        ])
     }
 
-    func webView(_ webView: UIWebView, shouldStartLoadWith request: URLRequest,
-                 navigationType: UIWebView.NavigationType) -> Bool {
-        if navigationType == .linkClicked, let url = request.url {
-            UIApplication.shared.openURL(url)
-            return false
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func configure(issue: Issue, repoFullName: String) {
+        let c = Theme.ui
+        backgroundColor = Theme.color(Theme.palette.background)
+        rule.backgroundColor = c.separator
+
+        let word: String
+        if issue.isMerged { word = "Merged" }
+        else if issue.isClosed { word = "Closed" }
+        else if issue.isDraft { word = "Draft" }
+        else { word = "Open" }
+        statePill.setTitle(word, for: .normal)
+        statePill.setImage(IssueCell.icon(for: issue).image(16), for: .normal)
+        statePill.backgroundColor = IssueCell.color(for: issue)
+
+        numberLabel.text = "#\(issue.number)"
+        numberLabel.textColor = c.secondaryLabel
+        titleLabel.text = issue.title
+        titleLabel.textColor = c.label
+
+        let meta = NSMutableAttributedString()
+        let font = Theme.font(.subheadline)
+        let bold = Theme.font(.subheadline, weight: .semibold)
+        if !issue.authorLogin.isEmpty {
+            meta.append(NSAttributedString(string: issue.authorLogin, attributes: [.font: bold, .foregroundColor: c.label]))
+            let verb = issue.isPullRequest ? " opened this pull request" : " opened this issue"
+            meta.append(NSAttributedString(string: verb, attributes: [.font: font, .foregroundColor: c.secondaryLabel]))
+            if let d = issue.createdAt {
+                meta.append(NSAttributedString(string: " " + Util.relativeTime(d), attributes: [.font: font, .foregroundColor: c.secondaryLabel]))
+            }
+            if issue.commentCount > 0 {
+                let n = issue.commentCount
+                meta.append(NSAttributedString(string: "  ·  \(n) comment\(n == 1 ? "" : "s")",
+                                               attributes: [.font: font, .foregroundColor: c.secondaryLabel]))
+            }
+        } else {
+            meta.append(NSAttributedString(string: repoFullName, attributes: [.font: font, .foregroundColor: c.secondaryLabel]))
         }
-        return true
+        metaLabel.attributedText = meta
+
+        // base and head only arrive from /pulls/N, so this stays hidden for the one round
+        // trip a notification stub spends before the real object lands.
+        if issue.isPullRequest, let base = issue.baseRef, let head = issue.headRef {
+            branchLabel.isHidden = false
+            branchLabel.attributedText = IssueHeaderView.branches(head: head, base: base)
+        } else {
+            branchLabel.isHidden = true
+        }
+
+        let canMerge = issue.isPullRequest && !issue.isMerged && !issue.isClosed && issue.baseRef != nil
+        mergeButton.isHidden = !canMerge
+        Theme.style(mergeButton, filled: true, color: issue.mergeable == false ? c.draft : c.open)
+        mergeButton.tintColor = .white
+        mergeButton.setTitle(issue.mergeable == false ? "Conflicts — Can't Merge Here" : "Merge Pull Request",
+                             for: .normal)
+    }
+
+    /// `head` → `base` as two monospaced chips.
+    private static func branches(head: String, base: String) -> NSAttributedString {
+        let c = Theme.ui
+        let mono = Theme.mono(13, weight: .semibold)
+        let chipBG = Theme.mode == .night ? Theme.color("#1F6FEB").withAlphaComponent(0.25)
+                                          : Theme.color("#DDF4FF")
+        let chipFG = Theme.mode == .night ? Theme.color("#79C0FF") : Theme.color("#0969DA")
+        let out = NSMutableAttributedString()
+        func chip(_ s: String) {
+            out.append(NSAttributedString(string: "\u{2009}\(s)\u{2009}", attributes: [
+                .font: mono, .foregroundColor: chipFG, .backgroundColor: chipBG]))
+        }
+        chip(head)
+        out.append(NSAttributedString(string: "  \u{2192}  ", attributes: [
+            .font: Theme.font(.subheadline), .foregroundColor: c.secondaryLabel]))
+        chip(base)
+        return out
+    }
+
+    func setMergeBusy(_ busy: Bool) {
+        mergeButton.isEnabled = !busy
+        busy ? mergeSpinner.startAnimating() : mergeSpinner.stopAnimating()
+    }
+
+    @objc private func mergeTapped() { onMerge?() }
+
+    /// Whether text on this label colour should be dark.
+    static func isLight(_ hex: String) -> Bool {
+        let col = Theme.color(hex)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        col.getRed(&r, green: &g, blue: &b, alpha: &a)
+        return 0.299 * r + 0.587 * g + 0.114 * b > 0.6
+    }
+}
+
+extension Issue {
+    /// This issue with the PR-only fields (branches, mergeability, draft) taken from
+    /// `other` — for the PATCH /issues/N response, which never carries them.
+    func withPullRequestFields(from other: Issue) -> Issue {
+        return Issue(copying: self, mergeable: other.mergeable, baseRef: other.baseRef,
+                     headRef: other.headRef, isDraft: other.isDraft, isPullRequest: true)
     }
 }

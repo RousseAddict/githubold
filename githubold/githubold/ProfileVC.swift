@@ -1,256 +1,271 @@
 import UIKit
 
-/// Signed-in user's profile, plus rate-limit visibility and sign-out.
-final class ProfileVC: UIViewController {
+/// The signed-in user: an identity card, the counts, Starred and Settings, sign-out, and
+/// the API quota in the footer.
+final class ProfileVC: UITableViewController {
 
     var onSignedOut: (() -> Void)?
 
-    private let scroll = UIScrollView()
-    private let avatarView = UIImageView()
-    private let nameLabel = UILabel()
-    private let loginLabel = UILabel()
-    private let bioLabel = UILabel()
-    private let rateLabel = UILabel()
-    private let spinner = UIActivityIndicatorView(style: .gray)
+    private let card = ProfileCard()
+    private var user: User?
     private var hasLoaded = false
+    private var themed = -1
 
-    /// The three counts, as number-over-caption columns. They were one run-on line
-    /// ("12 repos · 3 followers · 4 following") in which the numbers — the only part worth
-    /// looking at — carried no more weight than the words around them.
-    private let statBox = UIView()
-    private var statValues: [UILabel] = []
+    private enum Row { case starred, settings, signOut }
+    private let sections: [[Row]] = [[.starred, .settings], [.signOut]]
 
-    private let starredButton = UIButton(type: .custom)
-    private let signOutButton = UIButton(type: .custom)
-    private let rule = UIView()
+    /// Built on the inherited `init(style:)`, like every table screen here: a custom
+    /// designated initializer on a UITableViewController subclass is what crashed the iOS 6
+    /// build, and there is nothing to gain from one.
+    static func make() -> ProfileVC { return ProfileVC(style: .grouped) }
 
-    /// A centred identity card — avatar, name, handle, bio — over the counts and the two
-    /// actions, rather than the old avatar-on-the-left row with everything left-aligned
-    /// underneath it at three competing indents.
-    ///
-    /// Positioned in `viewDidLayoutSubviews`, not here: the app allows landscape, and
-    /// frames measured once against the portrait width leave the content pinned to the
-    /// left after a rotation. The scroll view is what makes the lower half reachable at
-    /// 320pt of height.
     override func viewDidLoad() {
         super.viewDidLoad()
         title = "Profile"
-        view.backgroundColor = UIColor.white
-
-        scroll.frame = view.bounds
-        scroll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        scroll.alwaysBounceVertical = true
-        view.addSubview(scroll)
-
-        avatarView.layer.cornerRadius = 36
-        avatarView.layer.masksToBounds = true
-        avatarView.contentMode = .scaleAspectFill
-        // A filled placeholder, so the layout does not visibly reflow when the image lands.
-        avatarView.backgroundColor = UIColor(white: 0.92, alpha: 1)
-        scroll.addSubview(avatarView)
-
-        nameLabel.font = UIFont.boldSystemFont(ofSize: 20)
-        nameLabel.textAlignment = .center
-        nameLabel.textColor = Theme.color("#24292F")
-        scroll.addSubview(nameLabel)
-
-        loginLabel.font = UIFont.systemFont(ofSize: 14)
-        loginLabel.textAlignment = .center
-        loginLabel.textColor = UIColor.gray
-        scroll.addSubview(loginLabel)
-
-        bioLabel.font = UIFont.systemFont(ofSize: 13)
-        bioLabel.textAlignment = .center
-        bioLabel.textColor = UIColor.darkGray
-        bioLabel.numberOfLines = 3
-        scroll.addSubview(bioLabel)
-
-        buildStats()
-        scroll.addSubview(statBox)
-
-        rule.backgroundColor = UIColor(white: 0.88, alpha: 1)
-        scroll.addSubview(rule)
-
-        // 44pt: the minimum comfortable tap target, and these are the only two controls
-        // on the screen that are not in the nav bar.
-        starredButton.setTitle("Starred repositories", for: .normal)
-        Theme.style(starredButton, filled: true)
-        starredButton.addTarget(self, action: #selector(starredTapped), for: .touchUpInside)
-        scroll.addSubview(starredButton)
-
-        // Outlined in red rather than filled: destructive, but it is not the action this
-        // screen is for, and a solid red bar would be the loudest thing on it.
-        signOutButton.setTitle("Sign out", for: .normal)
-        Theme.style(signOutButton, filled: false, color: UIColor.red)
-        signOutButton.addTarget(self, action: #selector(signOutTapped), for: .touchUpInside)
-        scroll.addSubview(signOutButton)
-
-        rateLabel.font = UIFont.systemFont(ofSize: 11)
-        rateLabel.textAlignment = .center
-        rateLabel.textColor = UIColor.lightGray
-        scroll.addSubview(rateLabel)
-
-        spinner.hidesWhenStopped = true
-        scroll.addSubview(spinner)
-
-        navigationItem.rightBarButtonItem = UIBarButtonItem(
-            title: "Settings", style: .plain, target: self, action: #selector(settingsTapped))
-    }
-
-    private func buildStats() {
-        for caption in ["Repos", "Followers", "Following"] {
-            let value = UILabel()
-            value.font = UIFont.boldSystemFont(ofSize: 17)
-            value.textAlignment = .center
-            value.textColor = Theme.color("#24292F")
-            value.text = "–"
-            statBox.addSubview(value)
-            statValues.append(value)
-
-            let label = UILabel()
-            label.font = UIFont.systemFont(ofSize: 11)
-            label.textAlignment = .center
-            label.textColor = UIColor.gray
-            label.text = caption
-            statBox.addSubview(label)
-        }
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 50
+        tableView.tableHeaderView = card
     }
 
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-
-        let w = min(scroll.bounds.width - 48, 300)
-        let x = (scroll.bounds.width - w) / 2
-        var y: CGFloat = 24
-
-        avatarView.frame = CGRect(x: (scroll.bounds.width - 72) / 2, y: y, width: 72, height: 72)
-        y += 72 + 12
-
-        nameLabel.frame = CGRect(x: x, y: y, width: w, height: 24); y += 24 + 2
-        loginLabel.frame = CGRect(x: x, y: y, width: w, height: 18); y += 18 + 8
-        // Collapsed rather than left blank: most accounts have no bio, and the gap read as
-        // something that had failed to load.
-        let bioHeight: CGFloat = (bioLabel.text ?? "").isEmpty ? 0 : 48
-        bioLabel.frame = CGRect(x: x, y: y, width: w, height: bioHeight)
-        y += bioHeight + (bioHeight > 0 ? 8 : 0)
-
-        spinner.frame = CGRect(x: (scroll.bounds.width - 20) / 2, y: y, width: 20, height: 20)
-        y += 24
-
-        statBox.frame = CGRect(x: x, y: y, width: w, height: 40)
-        let column = w / 3
-        for (i, value) in statValues.enumerated() {
-            value.frame = CGRect(x: CGFloat(i) * column, y: 0, width: column, height: 22)
-            // The captions were added right after their value, so they interleave.
-            statBox.subviews[i * 2 + 1].frame =
-                CGRect(x: CGFloat(i) * column, y: 22, width: column, height: 14)
-        }
-        y += 40 + 20
-
-        rule.frame = CGRect(x: x, y: y, width: w, height: 1); y += 1 + 20
-
-        starredButton.frame = CGRect(x: x, y: y, width: w, height: 44); y += 44 + 10
-        signOutButton.frame = CGRect(x: x, y: y, width: w, height: 44); y += 44 + 16
-        rateLabel.frame = CGRect(x: x, y: y, width: w, height: 16); y += 16
-
-        scroll.contentSize = CGSize(width: scroll.bounds.width, height: y + 20)
+        sizeHeader()
     }
 
-    /// Re-fetched on every appearance, not just once: the counts go stale as soon as the
-    /// user stars something, and a conditional GET that comes back 304 costs nothing
-    /// against the rate limit. The spinner is first-load only so a returning user does not
-    /// watch it every time.
+    /// A table header does not size itself; it is measured against the table's width.
+    private func sizeHeader() {
+        let w = tableView.bounds.width
+        guard w > 0 else { return }
+        let h = card.systemLayoutSizeFitting(CGSize(width: w, height: UIView.layoutFittingCompressedSize.height),
+                                             withHorizontalFittingPriority: .required,
+                                             verticalFittingPriority: .fittingSizeLevel).height
+        if card.frame.height != h || card.frame.width != w {
+            card.frame = CGRect(x: 0, y: 0, width: w, height: h)
+            tableView.tableHeaderView = card
+        }
+    }
+
+    /// Re-fetched on every appearance: the counts go stale as soon as the user stars
+    /// something, and a conditional GET that comes back 304 costs nothing.
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
-        updateRateLabel()
+        if themed != Theme.revision {
+            themed = Theme.revision
+            Theme.style(tableView)
+            card.applyTheme()
+        }
+        tableView.reloadData()
         load()
     }
 
     private func load() {
-        if !hasLoaded { spinner.startAnimating() }
+        if !hasLoaded { card.setLoading(true) }
         GitHubAPI.currentUser { [weak self] result in
             guard let self = self else { return }
             let wasLoaded = self.hasLoaded
-            self.spinner.stopAnimating()
+            self.card.setLoading(false)
             switch result {
             case .success(let u):
                 self.hasLoaded = true
-                self.nameLabel.text = u.name ?? u.login
-                self.loginLabel.text = "@" + u.login
-                self.bioLabel.text = u.bio ?? ""
-                self.statValues[0].text = "\(u.publicRepos)"
-                self.statValues[1].text = "\(u.followers)"
-                self.statValues[2].text = "\(u.following)"
-                // The bio's height is part of the layout, so a late arrival has to reflow.
-                self.view.setNeedsLayout()
-                // Only on first load: the URL does not change, and re-fetching would put
-                // an avatar-sized transfer behind the curl lock on every appearance.
-                if !wasLoaded { self.loadAvatar(u.avatarURL) }
+                self.user = u
+                self.card.configure(u, reloadAvatar: !wasLoaded)
             case .failure(let err):
                 // A failed refresh must not blank out a profile that is already on screen.
-                if !wasLoaded {
-                    self.nameLabel.text = "Could not load profile"
-                    self.bioLabel.text = err.localizedDescription
-                    self.view.setNeedsLayout()
-                }
+                if !wasLoaded { self.card.showError(err.localizedDescription) }
             }
-            self.updateRateLabel()
+            self.sizeHeader()
+            self.tableView.reloadData()       // the quota footer
         }
     }
 
-    /// Fetched through `CurlFetcher`, not `NSURLConnection`: avatars.githubusercontent.com
-    /// needs TLS 1.2 just as the API does, which iOS 6's Secure Transport cannot negotiate.
-    ///
-    /// Goes direct rather than through `GitHubAPI` — no token belongs on this host, and an
-    /// image has no business in the ETag cache that exists to protect the API rate limit.
-    /// `?s=` asks GitHub to resize server-side, so an A5 is not decoding a 460px original
-    /// into a 64pt view.
-    private func loadAvatar(_ urlString: String?) {
-        guard let s = urlString,
-              let url = URL(string: s + (s.contains("?") ? "&" : "?") + "s=128")
-        else { return }
+    // MARK: - Table
 
-        CurlFetcher.request(url: url) { [weak self] resp, _ in
-            guard let self = self,
-                  let resp = resp, resp.statusCode == 200,
-                  let image = UIImage(data: resp.data)
-            else { return }          // No placeholder art to fall back to; the grey circle stays.
-            self.avatarView.image = image
+    override func numberOfSections(in tableView: UITableView) -> Int { return sections.count }
+
+    override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+        return sections[section].count
+    }
+
+    override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? {
+        guard section == sections.count - 1, let rem = GitHubAPI.rateRemaining else { return nil }
+        var s = "API quota: \(rem) requests left this hour"
+        if let reset = GitHubAPI.rateReset, reset > Date() {
+            s += ", resets in \(max(1, Int(reset.timeIntervalSinceNow / 60))) min"
         }
+        return s + "."
     }
 
-    private func updateRateLabel() {
-        guard let rem = GitHubAPI.rateRemaining else { rateLabel.text = ""; return }
-        var s = "API quota: \(rem) remaining"
-        if let reset = GitHubAPI.rateReset {
-            s += ", resets \(Util.relativeTime(reset).replacingOccurrences(of: " ago", with: ""))"
+    override func tableView(_ tableView: UITableView, willDisplayFooterView view: UIView, forSection section: Int) {
+        (view as? UITableViewHeaderFooterView)?.textLabel?.textColor = Theme.ui.secondaryLabel
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = IconCell.dequeue(tableView, style: .default, id: "ProfileCell", grouped: true)
+        let c = Theme.ui
+        switch sections[indexPath.section][indexPath.row] {
+        case .starred:
+            cell.setIcon(.star, tint: c.pending)
+            cell.textLabel?.text = "Starred Repositories"
+            cell.accessoryType = .disclosureIndicator
+        case .settings:
+            cell.setIcon(.sliders, tint: c.secondaryLabel)
+            cell.textLabel?.text = "Settings"
+            cell.accessoryType = .disclosureIndicator
+        case .signOut:
+            cell.textLabel?.text = "Sign Out"
+            cell.textLabel?.textColor = c.destructive
+            cell.textLabel?.textAlignment = .center
         }
-        rateLabel.text = s
+        return cell
     }
 
-    @objc private func settingsTapped() {
-        navigationController?.pushViewController(SettingsVC.make(), animated: true)
-    }
-
-    @objc private func starredTapped() {
-        let vc = RepoListVC(style: .plain)
-        vc.source = .starred
-        navigationController?.pushViewController(vc, animated: true)
-    }
-
-    @objc private func signOutTapped() {
-        // UIAlertController is iOS 8+; UIAlertView is the iOS 6 path.
-        Util.alert(title: "Sign out?",
-                   message: "Your token will be removed from this device.",
-                   delegate: self, cancel: "Cancel", buttons: ["Sign out"]).show()
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        switch sections[indexPath.section][indexPath.row] {
+        case .starred:
+            let vc = RepoListVC(style: .plain)
+            vc.source = .starred
+            vc.navigationItem.largeTitleDisplayMode = .never
+            navigationController?.pushViewController(vc, animated: true)
+        case .settings:
+            navigationController?.pushViewController(SettingsVC.make(), animated: true)
+        case .signOut:
+            let sheet = UIAlertController(title: "Sign out of githubold?",
+                                          message: "Your token will be removed from this iPhone.",
+                                          preferredStyle: .actionSheet)
+            sheet.addAction(UIAlertAction(title: "Sign Out", style: .destructive) { [weak self] _ in
+                Keychain.deleteToken()
+                ResponseCache.shared.clear()
+                self?.onSignedOut?()
+            })
+            sheet.addAction(UIAlertAction(title: "Cancel", style: .cancel, handler: nil))
+            if let cell = tableView.cellForRow(at: indexPath) {
+                sheet.popoverPresentationController?.sourceView = cell
+                sheet.popoverPresentationController?.sourceRect = cell.bounds
+            }
+            present(sheet, animated: true, completion: nil)
+        }
     }
 }
 
-extension ProfileVC: UIAlertViewDelegate {
-    func alertView(_ alertView: UIAlertView, clickedButtonAt buttonIndex: Int) {
-        guard buttonIndex == 1 else { return }   // 0 is Cancel
-        Keychain.deleteToken()
-        ResponseCache.shared.clear()
-        onSignedOut?()
+/// Avatar, name, handle, bio, company and location, then the three counts.
+final class ProfileCard: UIView {
+
+    private let avatar = UIImageView()
+    private let nameLabel = UILabel()
+    private let loginLabel = UILabel()
+    private let bioLabel = UILabel()
+    private let infoLabel = UILabel()
+    private let spinner = UIActivityIndicatorView(style: .gray)
+    private var values: [UILabel] = []
+    private var captions: [UILabel] = []
+    private var login = ""
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+
+        avatar.layer.cornerRadius = 44
+        avatar.layer.masksToBounds = true
+        avatar.contentMode = .scaleAspectFill
+        avatar.translatesAutoresizingMaskIntoConstraints = false
+        avatar.widthAnchor.constraint(equalToConstant: 88).isActive = true
+        avatar.heightAnchor.constraint(equalToConstant: 88).isActive = true
+
+        nameLabel.font = Theme.font(.title2, weight: .bold)
+        nameLabel.textAlignment = .center
+        nameLabel.numberOfLines = 0
+        loginLabel.font = Theme.font(.body)
+        loginLabel.textAlignment = .center
+        bioLabel.font = Theme.font(.subheadline)
+        bioLabel.textAlignment = .center
+        bioLabel.numberOfLines = 0
+        infoLabel.font = Theme.font(.footnote)
+        infoLabel.textAlignment = .center
+        infoLabel.numberOfLines = 0
+        spinner.hidesWhenStopped = true
+
+        let stats = UIStackView()
+        stats.distribution = .fillEqually
+        for caption in ["Repositories", "Followers", "Following"] {
+            let v = UILabel()
+            v.font = Theme.font(.title3, weight: .semibold)
+            v.textAlignment = .center
+            v.text = "–"
+            let c = UILabel()
+            c.font = Theme.font(.caption1)
+            c.textAlignment = .center
+            c.text = caption
+            let col = UIStackView(arrangedSubviews: [v, c])
+            col.axis = .vertical
+            col.spacing = 2
+            stats.addArrangedSubview(col)
+            values.append(v)
+            captions.append(c)
+        }
+
+        let stack = UIStackView(arrangedSubviews: [avatar, nameLabel, loginLabel, bioLabel, infoLabel, spinner, stats])
+        stack.axis = .vertical
+        stack.alignment = .center
+        stack.spacing = 4
+        stack.setCustomSpacing(14, after: avatar)
+        stack.setCustomSpacing(10, after: loginLabel)
+        stack.setCustomSpacing(8, after: bioLabel)
+        stack.setCustomSpacing(20, after: infoLabel)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        stats.translatesAutoresizingMaskIntoConstraints = false
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor, constant: 20),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -24),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -16),
+            stats.widthAnchor.constraint(equalTo: stack.widthAnchor),
+        ])
+        bioLabel.isHidden = true
+        infoLabel.isHidden = true
+        applyTheme()
+    }
+
+    required init?(coder: NSCoder) { fatalError("not used") }
+
+    func applyTheme() {
+        let c = Theme.ui
+        backgroundColor = .clear
+        avatar.backgroundColor = c.fill
+        nameLabel.textColor = c.label
+        loginLabel.textColor = c.secondaryLabel
+        bioLabel.textColor = c.label
+        infoLabel.textColor = c.secondaryLabel
+        spinner.style = c.isDark ? .white : .gray
+        values.forEach { $0.textColor = c.label }
+        captions.forEach { $0.textColor = c.secondaryLabel }
+        if avatar.image == nil, !login.isEmpty {
+            avatar.image = Avatar.placeholder(for: login, size: 88)
+        }
+    }
+
+    func setLoading(_ loading: Bool) {
+        loading ? spinner.startAnimating() : spinner.stopAnimating()
+    }
+
+    func configure(_ u: User, reloadAvatar: Bool) {
+        login = u.login
+        nameLabel.text = u.name ?? u.login
+        loginLabel.text = "@" + u.login
+        bioLabel.text = u.bio
+        bioLabel.isHidden = (u.bio ?? "").isEmpty
+        let info = [u.company, u.location].compactMap { $0 }.filter { !$0.isEmpty }
+        infoLabel.text = info.joined(separator: "  ·  ")
+        infoLabel.isHidden = info.isEmpty
+        values[0].text = Util.abbreviate(u.publicRepos)
+        values[1].text = Util.abbreviate(u.followers)
+        values[2].text = Util.abbreviate(u.following)
+        if reloadAvatar { Avatar.load(u.avatarURL, into: avatar, login: u.login, points: 88) }
+    }
+
+    func showError(_ message: String) {
+        nameLabel.text = "Couldn't load your profile"
+        bioLabel.text = message
+        bioLabel.isHidden = false
     }
 }

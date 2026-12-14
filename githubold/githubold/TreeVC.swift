@@ -9,17 +9,9 @@ final class TreeVC: UITableViewController {
     private var ref = ""
 
     private var entries: [TreeEntry] = []
-    private var stateView: ListStateView!
+    private let stateView = ListStateView()
+    private var themed = -1
 
-    /// Built by a factory on the *inherited* `init(style:)`, deliberately not by a custom
-    /// designated initializer.
-    ///
-    /// Declaring `init(repo:path:ref:)` that ends in `super.init(style: .plain)` crashes on
-    /// iOS 6: `-[UITableViewController initWithStyle:]` re-dispatches to
-    /// `[self initWithNibName:bundle:]`, that lands in Swift's `@objc` initializer thunk on
-    /// the subclass, and the object is over-released — SIGTRAP inside `free()`, reported
-    /// via the backtrace in the crash log. `RepoListVC` has always had this shape and has
-    /// never crashed; `TreeVC` and `IssueListVC` were the only two classes that did not.
     static func make(repo: Repo, path: String, ref: String) -> TreeVC {
         let vc = TreeVC(style: .plain)
         vc.repo = repo
@@ -32,9 +24,11 @@ final class TreeVC: UITableViewController {
         super.viewDidLoad()
         CrashLogger.breadcrumb("TreeVC: viewDidLoad")
         title = path.isEmpty ? repo.name : (path as NSString).lastPathComponent
-        tableView.rowHeight = 44
+        navigationItem.largeTitleDisplayMode = .never
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 48
+        tableView.tableFooterView = UIView()
 
-        stateView = ListStateView()
         stateView.onRetry = { [weak self] in self?.load() }
         stateView.attach(to: tableView)
 
@@ -45,9 +39,27 @@ final class TreeVC: UITableViewController {
         load()
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard themed != Theme.revision else { return }
+        themed = Theme.revision
+        Theme.style(tableView)
+        stateView.applyTheme()
+        if path.isEmpty { updateRefButton() }
+        tableView.reloadData()
+    }
+
+    /// The branch switcher: glyph and name in one bar button.
     private func updateRefButton() {
-        navigationItem.rightBarButtonItem = UIBarButtonItem(
-            title: ref, style: .plain, target: self, action: #selector(refTapped))
+        let b = UIButton(type: .system)
+        b.setImage(Icon.branch.image(16), for: .normal)
+        b.setTitle(" " + ref, for: .normal)
+        b.titleLabel?.font = Theme.font(.body)
+        b.titleLabel?.lineBreakMode = .byTruncatingMiddle
+        b.addTarget(self, action: #selector(refTapped), for: .touchUpInside)
+        b.sizeToFit()
+        b.frame.size.width = min(b.frame.width, 150)
+        navigationItem.rightBarButtonItem = UIBarButtonItem(customView: b)
     }
 
     @objc private func refTapped() {
@@ -63,17 +75,15 @@ final class TreeVC: UITableViewController {
     }
 
     private func load() {
-        CrashLogger.breadcrumb("TreeVC: load")
         if entries.isEmpty { stateView.showLoading() }
         GitHubAPI.contents(repo.fullName, path: path, ref: ref) { [weak self] result in
             guard let self = self else { return }
-            CrashLogger.breadcrumb("TreeVC: response")
             switch result {
             case .success(let entries):
                 self.entries = entries
                 self.tableView.reloadData()
                 if entries.isEmpty {
-                    self.stateView.show(message: "Empty directory.", canRetry: false)
+                    self.stateView.show(message: "This directory is empty.", canRetry: false, icon: .folder)
                 } else {
                     self.stateView.hide()
                 }
@@ -87,17 +97,32 @@ final class TreeVC: UITableViewController {
         return entries.count
     }
 
-    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        let id = "TreeCell"
-        let cell = tableView.dequeueReusableCell(withIdentifier: id)
-            ?? UITableViewCell(style: .subtitle, reuseIdentifier: id)
-        let e = entries[indexPath.row]
+    /// Deeper in the tree, the full path heads the list so the reader knows where they are
+    /// without counting back-swipes.
+    override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? {
+        return path.isEmpty ? nil : path
+    }
 
-        cell.textLabel?.text = (e.isDir ? "[ ] " : "") + e.name
-        cell.textLabel?.font = UIFont.systemFont(ofSize: 14)
-        cell.detailTextLabel?.font = UIFont.systemFont(ofSize: 11)
-        cell.detailTextLabel?.textColor = UIColor.gray
-        cell.detailTextLabel?.text = e.isDir ? "directory" : Util.byteSize(e.size)
+    override func tableView(_ tableView: UITableView, willDisplayHeaderView view: UIView, forSection section: Int) {
+        guard let h = view as? UITableViewHeaderFooterView else { return }
+        h.textLabel?.font = Theme.mono(12)
+        h.textLabel?.textColor = Theme.ui.secondaryLabel
+        h.textLabel?.lineBreakMode = .byTruncatingHead
+        h.backgroundView = UIView()
+        h.backgroundView?.backgroundColor = Theme.ui.isDark ? Theme.ui.cell : Theme.color("#F6F8FA")
+    }
+
+    override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
+        let cell = IconCell.dequeue(tableView, style: .value1, id: "TreeCell")
+        let e = entries[indexPath.row]
+        let c = Theme.ui
+
+        cell.setIcon(e.isDir ? .folder : .file, tint: e.isDir ? Theme.color(Theme.mode == .night ? "#7D8590" : "#54AEFF") : c.secondaryLabel)
+        cell.textLabel?.text = e.name
+        cell.textLabel?.lineBreakMode = .byTruncatingMiddle
+        cell.detailTextLabel?.text = e.isDir ? nil : Util.byteSize(e.size)
+        cell.detailTextLabel?.font = Theme.font(.footnote)
+        cell.detailTextLabel?.textColor = c.tertiaryLabel
         cell.accessoryType = e.isDir ? .disclosureIndicator : .none
         return cell
     }

@@ -2,10 +2,9 @@ import UIKit
 
 /// Read-only source file viewer: line-number gutter plus syntax highlighting.
 ///
-/// A UITextView with `attributedText` (iOS 6.0) rather than UIWebView + highlight.js —
-/// a JavaScript highlighter is unusably slow on an A5 and would need a bundled asset
-/// payload. The size caps exist because iOS 6's pre-TextKit text engine is what falls
-/// over on large files, well before the tokenizer would.
+/// A UITextView with `attributedText` rather than a web view + highlight.js: the native
+/// tokenizer in `Syntax` is one O(n) pass, and a JavaScript highlighter would need a
+/// bundled asset payload. The size caps keep a huge file from eating a 1 GB phone.
 final class CodeVC: UIViewController {
 
     /// Display ceiling. GitHub's contents API independently refuses files over 1 MB.
@@ -14,10 +13,7 @@ final class CodeVC: UIViewController {
     /// The one font in the code viewer, so the text-size setting has a single place to
     /// apply. Rebuilt per render rather than stored — the size is a runtime setting.
     private static var font: UIFont {
-        let size = Util.scaled(11)
-        return UIFont(name: "Menlo-Regular", size: size)
-            ?? UIFont(name: "Courier", size: size)
-            ?? UIFont.systemFont(ofSize: size)
+        return Theme.mono(Util.scaled(12))
     }
 
     private let repo: Repo
@@ -43,11 +39,15 @@ final class CodeVC: UIViewController {
     override func viewDidLoad() {
         super.viewDidLoad()
         title = entry.name
+        navigationItem.largeTitleDisplayMode = .never
 
         textView.frame = view.bounds
         textView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         textView.isEditable = false
         textView.alwaysBounceVertical = true
+        textView.textContainerInset = UIEdgeInsets(top: 12, left: 8, bottom: 24, right: 8)
+        // Selectable, so a line can be copied out.
+        textView.isSelectable = true
         // Link/phone detection would walk the whole document for no benefit in source.
         textView.dataDetectorTypes = []
         view.addSubview(textView)
@@ -76,6 +76,7 @@ final class CodeVC: UIViewController {
         let background = Theme.color(Theme.palette.background)
         view.backgroundColor = background
         textView.backgroundColor = background
+        textView.indicatorStyle = Theme.ui.isDark ? .white : .default
         stateView.applyReadingTheme()
     }
 
@@ -109,9 +110,7 @@ final class CodeVC: UIViewController {
         let result = highlight(source)
 
         if let total = result {
-            Util.alert(title: entry.name,
-                       message: "Showing the first 8000 of \(total) lines.",
-                       delegate: nil, cancel: "OK").show()
+            Toast.show("Showing the first 8,000 of \(total) lines", icon: .info, from: self)
         }
     }
 
@@ -120,7 +119,7 @@ final class CodeVC: UIViewController {
     private func highlight(_ source: String) -> Int? {
         let result = Syntax.render(source: source, filename: entry.name, font: CodeVC.font)
         textView.attributedText = result.text
-        textView.contentOffset = CGPoint.zero
+        textView.contentOffset = CGPoint(x: 0, y: -textView.adjustedContentInset.top)
         renderedRevision = Theme.revision
         return result.truncatedAt
     }
