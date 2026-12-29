@@ -5,8 +5,8 @@ import UIKit
 /// For screenshots of every screen on the simulator (`tools/githubold-ios12/preview.sh`
 /// in ios12-revival) without signing in to a real account. Off unless the app is launched
 /// with `-GODemo YES`; then:
-///   -GOScreen repo|issue|pr|issues|pulls|tree|code|commits|actions|refs|search|inbox|
-///             profile|settings|starred|login|compose
+///   -GOScreen repo|issue|pr|issues|pulls|tree|code|commits|commit|merge|actions|refs|
+///             search|inbox|profile|settings|starred|login|compose
 ///   -GOTheme light|sepia|night      -GOScale 85|100|115|130      -GOScroll <points>
 enum Demo {
 
@@ -87,6 +87,13 @@ enum Demo {
                 repos.pushViewController(CodeVC(repo: repo, entry: entry, ref: "main"), animated: false)
             case "commits":
                 repos.pushViewController(CommitListVC.make(fullName: repo.fullName, ref: "main"), animated: false)
+            case "commit":
+                let c = Commit(json: commits[0])!
+                repos.pushViewController(CommitListVC.make(fullName: repo.fullName, ref: "main"), animated: false)
+                repos.pushViewController(CommitDetailVC.make(fullName: repo.fullName, sha: c.sha, commit: c), animated: false)
+            case "merge":
+                // Opened by SHA alone, as from a parent row: the merge commit GitHub made.
+                repos.pushViewController(CommitDetailVC.make(fullName: repo.fullName, sha: sha("c6"), commit: nil), animated: false)
             case "actions":
                 repos.pushViewController(ActionsVC.make(fullName: repo.fullName, ref: "main"), animated: false)
             case "refs":
@@ -161,6 +168,7 @@ enum Demo {
         case "tags":
             return json(["v2.0.0", "v1.0.0", "v0.9.0"].map { ["name": $0, "commit": ["sha": sha($0)]] })
         case "commits":
+            if rest.count >= 2 { return json(commitDetail(rest[1])) }
             return json(commits)
         case "actions":
             if rest.count > 1 && rest[1] == "workflows" { return json(["total_count": 3, "workflows": workflows]) }
@@ -364,11 +372,65 @@ enum Demo {
             ("one request, one loading indicator", "alexr", 2000.0),
             ("fix sigtrap on every confirmation alert", "alexr", 2100.0),
         ]
-        return msgs.enumerated().map { i, m in
-            ["sha": sha("c\(i)"), "author": ["login": m.1],
-             "commit": ["message": m.0 + "\n\nLonger description.", "author": ["name": m.1, "date": ago(m.2 * 3600)]]]
+        let names = ["alexr": "Alex Rivera", "mona": "Mona Lisa Octocat", "octocat": "The Octocat"]
+        return msgs.enumerated().map { i, m -> [String: Any] in
+            let author: [String: Any] = ["name": names[m.1] ?? m.1, "date": ago(m.2 * 3600)]
+            // The merge was done on the website, so GitHub ("web-flow") committed it.
+            let merge = m.0.hasPrefix("Merge pull request")
+            let committer: [String: Any] = merge ? ["name": "GitHub", "date": ago(m.2 * 3600)] : author
+            var parents = [["sha": sha("c\(i + 1)")]]
+            if merge { parents.append(["sha": sha("mona/swipe-to-read")]) }
+            return [
+                "sha": sha("c\(i)"), "author": owner(m.1), "committer": owner(merge ? "web-flow" : m.1),
+                "html_url": "https://github.com/alexr/githubold/commit/" + sha("c\(i)"),
+                "parents": parents,
+                "commit": ["message": m.0 + "\n\n" + (i == 0 ? firstCommitBody : "Longer description."),
+                           "author": author, "committer": committer, "comment_count": i == 0 ? 2 : 0,
+                           "verification": ["verified": i == 0, "reason": i == 0 ? "valid" : "unsigned"]],
+            ]
         }
     }()
+
+    /// Hard-wrapped at 72 columns like a real git message, with a list, a link and a
+    /// trailer, so the commit screen's rewrapping shows in the previews.
+    private static let firstCommitBody = """
+    Night used to stop at the documents: the README and issue threads went
+    dark while the lists, the bars and the empty states stayed white around
+    them. Every screen now takes its colours from Theme.ui.
+
+    - Lists, grouped tables and cells follow the theme, separators included.
+    - The navigation, tab and tool bars get a solid colour in Night and
+      Sepia; Light keeps the stock translucent bar.
+    - Toasts, the paging footer and the loading panel restyle on a theme
+      change, without a relaunch.
+
+    Screenshots: https://github.com/alexr/githubold/pull/57
+
+    Co-authored-by: Mona Lisa Octocat <mona@example.com>
+    """
+
+    private static let commitFiles: [[String: Any]] = [
+        ["filename": "githubold/githubold/Theme.swift", "status": "modified", "additions": 148, "deletions": 37],
+        ["filename": "githubold/githubold/NightBar.swift", "status": "added", "additions": 64, "deletions": 0],
+        ["filename": "githubold/githubold/RepoCell.swift", "status": "modified", "additions": 22, "deletions": 9],
+        ["filename": "githubold/githubold/ListStateView.swift", "status": "modified", "additions": 31, "deletions": 4],
+        ["filename": "githubold/githubold/OldTheme.swift", "status": "removed", "additions": 0, "deletions": 52],
+        ["filename": "docs/screenshots/night.png", "status": "renamed",
+         "previous_filename": "docs/night-preview.png", "additions": 0, "deletions": 0],
+        ["filename": "README.md", "status": "modified", "additions": 6, "deletions": 2],
+    ]
+
+    /// GET /commits/{sha}: the history entry plus its totals and files.
+    private static func commitDetail(_ wanted: String) -> [String: Any] {
+        let i = commits.firstIndex { ($0["sha"] as? String) == wanted } ?? 0
+        var d = commits[i]
+        let files = Array(commitFiles.prefix(i == 0 ? commitFiles.count : 2 + i % 3))
+        let add = files.reduce(0) { $0 + ($1["additions"] as? Int ?? 0) }
+        let del = files.reduce(0) { $0 + ($1["deletions"] as? Int ?? 0) }
+        d["stats"] = ["additions": add, "deletions": del, "total": add + del]
+        d["files"] = files
+        return d
+    }
 
     private static let runs: [[String: Any]] = [
         ["status": "in_progress", "display_title": "Night theme: darken lists and bars", "head_branch": "main",

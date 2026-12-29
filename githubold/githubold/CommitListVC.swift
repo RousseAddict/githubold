@@ -1,9 +1,8 @@
 import UIKit
 
-/// Paged commit history for a ref.
-///
-/// Rows are not selectable: opening one would mean a diff viewer, which this app
-/// deliberately does not have.
+/// Paged commit history for a ref. A row opens the commit (`CommitDetailVC`): its whole
+/// message, who made it, and which files it touched. There is still no diff viewer; the
+/// commit screen links to GitHub for that.
 final class CommitListVC: UITableViewController {
 
     private var fullName = ""
@@ -37,7 +36,6 @@ final class CommitListVC: UITableViewController {
         tableView.rowHeight = UITableView.automaticDimension
         tableView.estimatedRowHeight = 64
         tableView.tableFooterView = UIView()
-        tableView.allowsSelection = false
 
         footer.onRetry = { [weak self] in self?.retry() }
         stateView.onRetry = { [weak self] in self?.retry() }
@@ -152,8 +150,16 @@ final class CommitListVC: UITableViewController {
                 .font: Theme.font(.footnote), .foregroundColor: ui.secondaryLabel]))
         }
         cell.detailTextLabel?.attributedText = detail
-        cell.selectionStyle = .none
+        cell.accessoryType = .disclosureIndicator
         return cell
+    }
+
+    override func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
+        tableView.deselectRow(at: indexPath, animated: true)
+        guard indexPath.row < commits.count else { return }
+        let c = commits[indexPath.row]
+        navigationController?.pushViewController(
+            CommitDetailVC.make(fullName: fullName, sha: c.sha, commit: c), animated: true)
     }
 
     override func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell,

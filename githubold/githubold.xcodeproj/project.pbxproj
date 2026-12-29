@@ -25,6 +25,7 @@
 		CU77ED122FD764260064ADE1 /* ListStateView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED112FD764260064ADE1 /* ListStateView.swift */; };
 		CU77ED0C2FD764260064ADE1 /* SettingsVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED0B2FD764260064ADE1 /* SettingsVC.swift */; };
 		CU77ED0A2FD764260064ADE1 /* CommitListVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED092FD764260064ADE1 /* CommitListVC.swift */; };
+		CU77ED1F2FD764260064ADE1 /* CommitDetailVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED1E2FD764260064ADE1 /* CommitDetailVC.swift */; };
 		CU77ED082FD764260064ADE1 /* RefPickerVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77ED072FD764260064ADE1 /* RefPickerVC.swift */; };
 		CU77EC022FD764260064ADE1 /* ComposeVC.swift in Sources */ = {isa = PBXBuildFile; fileRef = CU77EC012FD764260064ADE1 /* ComposeVC.swift */; };
 		A34362FF2FD764260064ADE1 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = A34362FE2FD764260064ADE1 /* AppDelegate.swift */; };
@@ -79,6 +80,7 @@
 		CU77ED112FD764260064ADE1 /* ListStateView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "ListStateView.swift"; sourceTree = "<group>"; };
 		CU77ED0B2FD764260064ADE1 /* SettingsVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SettingsVC.swift"; sourceTree = "<group>"; };
 		CU77ED092FD764260064ADE1 /* CommitListVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CommitListVC.swift"; sourceTree = "<group>"; };
+		CU77ED1E2FD764260064ADE1 /* CommitDetailVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CommitDetailVC.swift"; sourceTree = "<group>"; };
 		CU77ED072FD764260064ADE1 /* RefPickerVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RefPickerVC.swift"; sourceTree = "<group>"; };
 		CU77EC012FD764260064ADE1 /* ComposeVC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposeVC.swift; sourceTree = "<group>"; };
 		A34362FE2FD764260064ADE1 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
@@ -172,6 +174,7 @@
 				CU77ED112FD764260064ADE1 /* ListStateView.swift */,
 				CU77ED0B2FD764260064ADE1 /* SettingsVC.swift */,
 				CU77ED092FD764260064ADE1 /* CommitListVC.swift */,
+				CU77ED1E2FD764260064ADE1 /* CommitDetailVC.swift */,
 				CU77ED072FD764260064ADE1 /* RefPickerVC.swift */,
 				CU77EC012FD764260064ADE1 /* ComposeVC.swift */,
 				CU77E0032FD764260064ADE1 /* IssueListVC.swift */,
@@ -360,6 +363,7 @@
 				CU77ED122FD764260064ADE1 /* ListStateView.swift in Sources */,
 				CU77ED0C2FD764260064ADE1 /* SettingsVC.swift in Sources */,
 				CU77ED0A2FD764260064ADE1 /* CommitListVC.swift in Sources */,
+				CU77ED1F2FD764260064ADE1 /* CommitDetailVC.swift in Sources */,
 				CU77ED082FD764260064ADE1 /* RefPickerVC.swift in Sources */,
 				CU77EC022FD764260064ADE1 /* ComposeVC.swift in Sources */,
 				CU77E0042FD764260064ADE1 /* IssueListVC.swift in Sources */,

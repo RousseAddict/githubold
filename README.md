@@ -37,6 +37,10 @@ reporter, no phone-home — `api.github.com` is the only host the app talks to, 
   (owner, description, stars and forks, Star button, Code / Issues / Pull Requests /
   Commits / Actions), file tree with a branch and tag switcher, and a code viewer with
   syntax highlighting and line numbers.
+- **Commits** — the history of a ref; a commit opens its whole message (rewrapped for
+  the screen, selectable, links tappable), author, committer and co-authors, SHA (tap
+  to copy), parents, signature, line totals and the changed files, with a link to
+  GitHub for the diff.
 - **Issues & PRs** — open/closed lists with label chips, the full thread with avatars,
   comment, close/reopen, merge (merge commit, squash or rebase).
 - **Actions** — run history with status, the latest run on the repo screen ("passing",
@@ -105,7 +109,7 @@ Launched with `-GODemo YES`, the app answers every request from canned data
 (`Demo.swift`): no network, no token. It exists for simulator screenshots of every screen:
 
 ```
--GOScreen repo|issue|pr|issues|pulls|tree|code|commits|actions|refs|search|inbox|profile|settings|starred|login|compose
+-GOScreen repo|issue|pr|issues|pulls|tree|code|commits|commit|merge|actions|refs|search|inbox|profile|settings|starred|login|compose
 -GOTheme light|sepia|night    -GOScale 85|100|115|130    -GOScroll <points>
 ```
 

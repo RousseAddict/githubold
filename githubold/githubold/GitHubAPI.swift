@@ -297,6 +297,27 @@ enum GitHubAPI {
         }
     }
 
+    /// How many changed files the commit screen asks for. Every file comes with its patch,
+    /// which this app never shows and GitHub has no way to leave out: 50 files of a big
+    /// commit already weigh about half a megabyte. GitHub pages the files on this
+    /// endpoint; the totals in `stats` still cover the whole commit.
+    static let commitFilesPerPage = 50
+
+    /// One commit with its line totals and its first `commitFilesPerPage` changed files.
+    /// A commit never changes, so with the ETag cache a second visit costs no quota.
+    static func commit(_ fullName: String, sha: String,
+                       completion: @escaping (Result<CommitDetail, GitHubError>) -> Void) {
+        let p = "/repos/\(fullName)/commits/\(Util.escapePathSegment(sha))?per_page=\(commitFilesPerPage)"
+        requestJSONObject(p) { result in
+            switch result {
+            case .failure(let e): completion(.failure(e))
+            case .success(let d):
+                guard let c = CommitDetail(json: d) else { completion(.failure(.badJSON)); return }
+                completion(.success(c))
+            }
+        }
+    }
+
     // MARK: - Actions
 
     /// Recent workflow runs, newest first.
