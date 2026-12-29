@@ -1,107 +1,147 @@
 import UIKit
 
-/// PAT entry. Typing a 40+ character token on a 3.5"/4" keyboard is miserable, so
-/// paste is the primary path and the field is prefilled from the pasteboard when it
-/// already looks like a GitHub token.
+/// Personal Access Token entry. Typing a 40+ character token on a 4" keyboard is
+/// miserable, so paste is the primary path and the field is prefilled from the pasteboard
+/// when it already looks like a GitHub token.
 final class LoginVC: UIViewController, UITextFieldDelegate {
 
     var onSignedIn: (() -> Void)?
 
     private let scroll = UIScrollView()
-    private let logo = UIImageView(image: UIImage(named: "logo-github"))
+    private let logo = UIImageView(image: UIImage(named: "logo-github")?.withRenderingMode(.alwaysTemplate))
     private let wordmark = UILabel()
     private let intro = UILabel()
     private let field = UITextField()
-    private let pasteButton = UIButton(type: .custom)
     private let signInButton = UIButton(type: .custom)
+    private let pasteButton = UIButton(type: .system)
     private let status = UILabel()
     private let scopes = UILabel()
-    private let spinner = UIActivityIndicatorView(style: .gray)
+    private let spinner = UIActivityIndicatorView(style: .white)
 
-    /// The mark, wordmark and one line of prose, then the field and the two buttons, with
-    /// the scope list as fine print at the end. The scopes used to lead, where they read
-    /// as an instruction to carry out before signing in — they matter exactly once, on
-    /// another device, while the token is being created.
-    ///
-    /// Everything lives in a scroll view and is positioned in `viewDidLayoutSubviews`
-    /// rather than here, because the app allows landscape: frames measured once against
-    /// the portrait width leave the whole column hugging the left edge after a rotation,
-    /// and 320pt of height minus the keyboard cannot show this screen at all without
-    /// scrolling.
     override func viewDidLoad() {
         super.viewDidLoad()
-        title = "Sign in"
-        view.backgroundColor = UIColor.white
+        let c = Theme.ui
+        title = "Sign In"
+        navigationItem.largeTitleDisplayMode = .never
+        navigationController?.setNavigationBarHidden(true, animated: false)
+        view.backgroundColor = c.background
 
         scroll.frame = view.bounds
         scroll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        scroll.backgroundColor = UIColor.white
         scroll.alwaysBounceVertical = true
+        scroll.keyboardDismissMode = .interactive
         view.addSubview(scroll)
 
         logo.contentMode = .scaleAspectFit
-        scroll.addSubview(logo)
+        logo.tintColor = c.label
+        logo.translatesAutoresizingMaskIntoConstraints = false
+        logo.widthAnchor.constraint(equalToConstant: 64).isActive = true
+        logo.heightAnchor.constraint(equalToConstant: 64).isActive = true
 
         wordmark.text = "githubold"
+        wordmark.font = Theme.font(.largeTitle, weight: .bold)
+        wordmark.textColor = c.label
         wordmark.textAlignment = .center
-        wordmark.font = UIFont.boldSystemFont(ofSize: 22)
-        wordmark.textColor = Theme.color("#24292F")
-        scroll.addSubview(wordmark)
 
+        intro.text = "A GitHub client for your iPhone.\nSign in with a personal access token."
+        intro.font = Theme.font(.body)
+        intro.textColor = c.secondaryLabel
         intro.textAlignment = .center
-        intro.font = UIFont.systemFont(ofSize: 13)
-        intro.textColor = UIColor.gray
-        intro.text = "Sign in with a Personal Access Token"
-        scroll.addSubview(intro)
+        intro.numberOfLines = 0
 
-        field.borderStyle = .roundedRect
-        field.placeholder = "ghp_..."
-        field.font = UIFont.systemFont(ofSize: 15)
+        field.placeholder = "ghp_…"
+        field.font = Theme.mono(16)
+        field.textColor = c.label
         field.textAlignment = .center
         field.autocapitalizationType = .none
         field.autocorrectionType = .no
         field.spellCheckingType = .no
+        field.smartQuotesType = .no
+        field.smartDashesType = .no
         field.clearButtonMode = .whileEditing
+        field.returnKeyType = .go
+        field.keyboardAppearance = c.isDark ? .dark : .default
         // Secure entry so the token isn't left on screen, but it stays pasteable.
         field.isSecureTextEntry = true
         field.delegate = self
-        scroll.addSubview(field)
+        field.backgroundColor = c.isDark ? c.cell : Theme.color("#F6F8FA")
+        field.layer.cornerRadius = 10
+        field.layer.borderWidth = 1
+        field.layer.borderColor = c.separator.cgColor
+        field.attributedPlaceholder = NSAttributedString(string: "ghp_…", attributes: [
+            .foregroundColor: c.tertiaryLabel, .font: Theme.mono(16)])
+        field.heightAnchor.constraint(equalToConstant: 50).isActive = true
 
-        // 44pt tap targets: this is the first screen the app ever shows, and a missed tap
-        // here reads as the app not working at all.
-        signInButton.setTitle("Sign in", for: .normal)
-        Theme.style(signInButton, filled: true)
+        signInButton.setTitle("Sign In", for: .normal)
+        Theme.style(signInButton, filled: true, color: c.isDark ? Theme.color("#238636") : Theme.color("#1F883D"))
         signInButton.addTarget(self, action: #selector(signInTapped), for: .touchUpInside)
-        scroll.addSubview(signInButton)
-
-        pasteButton.setTitle("Paste from clipboard", for: .normal)
-        Theme.style(pasteButton, filled: false)
-        pasteButton.addTarget(self, action: #selector(pasteTapped), for: .touchUpInside)
-        scroll.addSubview(pasteButton)
-
+        signInButton.heightAnchor.constraint(equalToConstant: 50).isActive = true
         spinner.hidesWhenStopped = true
-        scroll.addSubview(spinner)
+        spinner.translatesAutoresizingMaskIntoConstraints = false
+        signInButton.addSubview(spinner)
+        NSLayoutConstraint.activate([
+            spinner.trailingAnchor.constraint(equalTo: signInButton.trailingAnchor, constant: -16),
+            spinner.centerYAnchor.constraint(equalTo: signInButton.centerYAnchor),
+        ])
+
+        pasteButton.setTitle("Paste from Clipboard", for: .normal)
+        pasteButton.titleLabel?.font = Theme.font(.body)
+        pasteButton.tintColor = c.accent
+        pasteButton.addTarget(self, action: #selector(pasteTapped), for: .touchUpInside)
 
         status.numberOfLines = 0
         status.textAlignment = .center
-        status.font = UIFont.systemFont(ofSize: 13)
-        status.textColor = UIColor.red
-        scroll.addSubview(status)
+        status.font = Theme.font(.footnote)
 
-        scopes.numberOfLines = 2
+        scopes.numberOfLines = 0
         scopes.textAlignment = .center
-        scopes.font = UIFont.systemFont(ofSize: 11)
-        scopes.textColor = UIColor.lightGray
-        scopes.text = "The token needs the scopes\nrepo · read:user · notifications"
-        scroll.addSubview(scopes)
+        scopes.font = Theme.font(.footnote)
+        scopes.textColor = c.tertiaryLabel
+        scopes.text = "Create a classic token on github.com › Settings › Developer settings, with the scopes repo, read:user and notifications. It is kept in the iOS keychain."
 
-        // Tap anywhere outside the field to dismiss the keyboard. cancelsTouchesInView
-        // must stay false or this recognizer swallows the button taps underneath it.
+        // The logo keeps its own size inside a column whose other rows fill the width.
+        let logoHolder = UIStackView(arrangedSubviews: [logo])
+        logoHolder.axis = .vertical
+        logoHolder.alignment = .center
+
+        let stack = UIStackView(arrangedSubviews: [logoHolder, wordmark, intro, field, signInButton, pasteButton, status, scopes])
+        stack.axis = .vertical
+        stack.alignment = .fill
+        stack.spacing = 12
+        stack.setCustomSpacing(16, after: logoHolder)
+        stack.setCustomSpacing(6, after: wordmark)
+        stack.setCustomSpacing(28, after: intro)
+        stack.setCustomSpacing(4, after: signInButton)
+        stack.setCustomSpacing(20, after: status)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(stack)
+
+        // One column, capped at 340pt and centred, vertically centred when it fits.
+        let centerY = stack.centerYAnchor.constraint(equalTo: scroll.safeAreaLayoutGuide.centerYAnchor, constant: -10)
+        centerY.priority = .defaultLow
+        let width = stack.widthAnchor.constraint(equalTo: scroll.widthAnchor, constant: -48)
+        width.priority = .defaultHigh
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: scroll.centerXAnchor),
+            width,
+            stack.widthAnchor.constraint(lessThanOrEqualToConstant: 340),
+            stack.topAnchor.constraint(greaterThanOrEqualTo: scroll.contentLayoutGuide.topAnchor, constant: 24),
+            stack.bottomAnchor.constraint(lessThanOrEqualTo: scroll.contentLayoutGuide.bottomAnchor, constant: -24),
+            scroll.contentLayoutGuide.heightAnchor.constraint(greaterThanOrEqualTo: stack.heightAnchor, constant: 48),
+            scroll.contentLayoutGuide.widthAnchor.constraint(equalTo: scroll.frameLayoutGuide.widthAnchor),
+            centerY,
+        ])
+
+        // Multi-line labels in a scroll view: they must win over the centring constraints,
+        // or the intro is cut to two lines.
+        for l in [wordmark, intro, status, scopes] {
+            l.setContentCompressionResistancePriority(.required, for: .vertical)
+        }
+
         let tap = UITapGestureRecognizer(target: self, action: #selector(dismissKeyboard))
         tap.cancelsTouchesInView = false
         scroll.addGestureRecognizer(tap)
 
-        // Both notifications are iOS 5.0+; only their Swift spelling is modern.
         NotificationCenter.default.addObserver(
             self, selector: #selector(keyboardChanged(_:)),
             name: UIResponder.keyboardWillChangeFrameNotification, object: nil)
@@ -112,66 +152,48 @@ final class LoginVC: UIViewController, UITextFieldDelegate {
         prefillFromPasteboardIfTokenLike()
     }
 
-    /// Pre-iOS 9 does not zero out observers automatically.
-    deinit {
-        NotificationCenter.default.removeObserver(self)
-    }
-
-    /// One column, capped at 300pt and centred, so landscape widens the margins instead of
-    /// stretching a 44pt button across 480pt. Vertically centred when it fits and
-    /// top-aligned when it does not, which is what makes the same code work on a 3.5"
-    /// portrait screen and in landscape with the keyboard up.
     override func viewDidLayoutSubviews() {
         super.viewDidLayoutSubviews()
-
-        let w = min(scroll.bounds.width - 48, 300)
-        let x = (scroll.bounds.width - w) / 2
-        var h: CGFloat = 0
-
-        // Measured first, positioned second: the vertical origin depends on the total.
-        let blocks: [(UIView, CGFloat, CGFloat)] = [   // view, height, gap below
-            (logo, 60, 12), (wordmark, 26, 6), (intro, 18, 24),
-            (field, 34, 12), (signInButton, 44, 10), (pasteButton, 44, 16),
-            (spinner, 20, 6), (status, 40, 20), (scopes, 34, 0),
-        ]
-        for (_, height, gap) in blocks { h += height + gap }
-
-        let visible = scroll.bounds.height - scroll.contentInset.top - scroll.contentInset.bottom
-        var y = max(20, (visible - h) / 2)
-
-        for (v, height, gap) in blocks {
-            // The logo and the spinner are sized, not stretched — everything else is a
-            // full-width label, field or button.
-            let isFixed = (v === logo || v === spinner)
-            let vw = isFixed ? height : w
-            v.frame = CGRect(x: isFixed ? (scroll.bounds.width - vw) / 2 : x,
-                             y: y, width: vw, height: height)
-            y += height + gap
+        // Wrap against the column's real width. The scroll view lays the column out after
+        // this controller's pass, so it is laid out first, then measured, then again.
+        scroll.layoutIfNeeded()
+        let w = field.bounds.width
+        guard w > 0 else { return }
+        var changed = false
+        for l in [intro, status, scopes] where l.preferredMaxLayoutWidth != w {
+            l.preferredMaxLayoutWidth = w
+            l.invalidateIntrinsicContentSize()
+            changed = true
         }
-
-        scroll.contentSize = CGSize(width: scroll.bounds.width, height: y + 20)
+        if changed { scroll.setNeedsLayout(); scroll.layoutIfNeeded() }
     }
 
-    /// Inset by the keyboard rather than scrolled to the field: the whole column is short
-    /// enough to reach by hand once the content is scrollable, and there is only one field
-    /// to aim at.
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+        return Theme.ui.isDark ? .lightContent : .default
+    }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
     @objc private func keyboardChanged(_ note: Notification) {
         guard let frame = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?.cgRectValue
         else { return }
         let overlap = scroll.bounds.height - view.convert(frame, from: nil).origin.y
-        scroll.contentInset.bottom = max(0, overlap)
+        scroll.contentInset.bottom = max(0, overlap - view.safeAreaInsets.bottom)
         scroll.scrollIndicatorInsets = scroll.contentInset
-        view.setNeedsLayout()
+        scroll.scrollRectToVisible(signInButton.convert(signInButton.bounds, to: scroll).insetBy(dx: 0, dy: -12),
+                                   animated: true)
     }
 
     @objc private func keyboardHidden() {
         scroll.contentInset.bottom = 0
         scroll.scrollIndicatorInsets = scroll.contentInset
-        view.setNeedsLayout()
     }
 
-    @objc private func dismissKeyboard() {
-        view.endEditing(true)
+    @objc private func dismissKeyboard() { view.endEditing(true) }
+
+    func textFieldShouldReturn(_ textField: UITextField) -> Bool {
+        signInTapped()
+        return false
     }
 
     /// Only prefill when the clipboard plausibly holds a token — otherwise the field
@@ -180,8 +202,7 @@ final class LoginVC: UIViewController, UITextFieldDelegate {
         guard let s = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
               looksLikeToken(s) else { return }
         field.text = s
-        status.textColor = UIColor.darkGray
-        status.text = "Token found on clipboard."
+        showStatus("Token found on the clipboard.", error: false)
     }
 
     private func looksLikeToken(_ s: String) -> Bool {
@@ -196,7 +217,7 @@ final class LoginVC: UIViewController, UITextFieldDelegate {
     @objc private func pasteTapped() {
         guard let s = UIPasteboard.general.string?.trimmingCharacters(in: .whitespacesAndNewlines),
               !s.isEmpty else {
-            showStatus("Clipboard is empty.", error: true); return
+            showStatus("The clipboard is empty.", error: true); return
         }
         field.text = s
         showStatus("Pasted \(s.count) characters.", error: false)
@@ -204,25 +225,24 @@ final class LoginVC: UIViewController, UITextFieldDelegate {
 
     @objc private func signInTapped() {
         let token = (field.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !token.isEmpty else { showStatus("Enter a token first.", error: true); return }
+        guard !token.isEmpty else { showStatus("Paste or type a token first.", error: true); return }
 
         view.endEditing(true)
         setBusy(true)
-        showStatus("Verifying...", error: false)
+        showStatus("Checking the token…", error: false)
 
         // Store first so GitHubAPI can read it, then validate against /user. If the
-        // token is bad we must clear it again, or a rejected token stays persisted.
-        let status = Keychain.saveToken(token)
-        guard status == errSecSuccess else {
+        // token is bad it is cleared again, or a rejected token would stay persisted.
+        let saved = Keychain.saveToken(token)
+        guard saved == errSecSuccess else {
             setBusy(false)
-            showStatus("Could not save token.\n" + Keychain.describe(status), error: true)
+            showStatus("Couldn't save the token.\n" + Keychain.describe(saved), error: true)
             return
         }
-        // Paranoia: a save can report success yet read back empty if the access group
-        // is wrong. Catch that here rather than surfacing it as a confusing auth error.
+        // A save can report success yet read back empty if the access group is wrong.
         guard Keychain.loadToken() == token else {
             setBusy(false)
-            showStatus("Token did not persist to the keychain.", error: true)
+            showStatus("The token did not persist to the keychain.", error: true)
             return
         }
 
@@ -230,11 +250,10 @@ final class LoginVC: UIViewController, UITextFieldDelegate {
             guard let self = self else { return }
             self.setBusy(false)
             switch result {
-            case .success(let user):
+            case .success:
                 self.showStatus("", error: false)
                 UIPasteboard.general.string = ""   // don't leave the token on the clipboard
                 self.onSignedIn?()
-                _ = user
             case .failure(let err):
                 Keychain.deleteToken()
                 self.showStatus(err.localizedDescription, error: true)
@@ -246,14 +265,13 @@ final class LoginVC: UIViewController, UITextFieldDelegate {
         busy ? spinner.startAnimating() : spinner.stopAnimating()
         signInButton.isEnabled = !busy
         pasteButton.isEnabled = !busy
-        // Custom buttons draw their own background, so `isEnabled` alone is invisible —
-        // only the title colour of a system style responds to it.
-        signInButton.alpha = busy ? 0.4 : 1
-        pasteButton.alpha = busy ? 0.4 : 1
+        field.isEnabled = !busy
+        signInButton.alpha = busy ? 0.6 : 1
     }
 
     private func showStatus(_ s: String, error: Bool) {
-        status.textColor = error ? UIColor.red : UIColor.darkGray
+        status.textColor = error ? Theme.ui.destructive : Theme.ui.secondaryLabel
         status.text = s
+        status.isHidden = s.isEmpty
     }
 }

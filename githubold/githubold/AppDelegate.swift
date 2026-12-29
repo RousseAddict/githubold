@@ -10,8 +10,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         CrashLogger.install()
         CrashLogger.installWatchdog()
         CrashLogger.breadcrumb("launch")
+        Demo.applyLaunchArguments()
 
-        // No SceneDelegate on iOS 6 — the window is created by hand.
         let w = UIWindow(frame: UIScreen.main.bounds)
         window = w
 
@@ -20,9 +20,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         Theme.applyAppearance(to: w)
 
         // A crash recorded by the previous run is shown before anything else, so a
-        // crash-on-launch loop stays diagnosable and escapable instead of just
-        // bouncing back to the home screen.
-        if let report = CrashLogger.lastReport {
+        // crash-on-launch loop stays diagnosable and escapable.
+        if let report = CrashLogger.lastReport, !Demo.isOn {
             w.rootViewController = CrashReportVC(
                 report: report,
                 onContinue: { [weak self] in
@@ -40,53 +39,64 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         }
 
         w.makeKeyAndVisible()
+        if Demo.isOn { Demo.openScreen(in: w) }
         return true
     }
 
     private func rootForSession() -> UIViewController {
+        if Demo.isOn { return Demo.screen == "login" ? makeLogin() : makeMainUI() }
         return Keychain.hasToken ? makeMainUI() : makeLogin()
     }
 
     private func makeLogin() -> UIViewController {
-        CrashLogger.breadcrumb("makeLogin")
         let login = LoginVC()
         login.onSignedIn = { [weak self] in self?.switchTo(self?.makeMainUI()) }
         return UINavigationController(rootViewController: login)
     }
 
-    /// Tab icons are loose PNGs, not an asset catalog: the iOS 6 runtime does not
-    /// reliably read Assets.car. Both iOS 6 and 7 use only the alpha channel of a tab
-    /// image, so these are plain black glyphs and the OS supplies the tint.
+    private func nav(_ root: UIViewController, _ title: String, _ icon: Icon, tag: Int) -> UINavigationController {
+        let nav = UINavigationController(rootViewController: root)
+        nav.navigationBar.prefersLargeTitles = true
+        nav.tabBarItem = UITabBarItem(title: title, image: icon.image(25), tag: tag)
+        return nav
+    }
+
     private func makeMainUI() -> UIViewController {
-        CrashLogger.breadcrumb("makeMainUI: start")
+        CrashLogger.breadcrumb("makeMainUI")
         let mine = RepoListVC(style: .plain)
         mine.source = .mine
-        let mineNav = UINavigationController(rootViewController: mine)
-        mineNav.tabBarItem = UITabBarItem(title: "Repos", image: UIImage(named: "tab-repos"), tag: 0)
 
-        let searchNav = UINavigationController(rootViewController: SearchVC())
-        searchNav.tabBarItem = UITabBarItem(title: "Search", image: UIImage(named: "tab-search"), tag: 1)
-
-        let notifsNav = UINavigationController(rootViewController: NotificationsVC(style: .plain))
-        notifsNav.tabBarItem = UITabBarItem(title: "Inbox",
-                                            image: UIImage(named: "tab-notifications"), tag: 2)
-
-        let profile = ProfileVC()
+        let profile = ProfileVC.make()
         profile.onSignedOut = { [weak self] in self?.switchTo(self?.makeLogin()) }
-        let profileNav = UINavigationController(rootViewController: profile)
-        profileNav.tabBarItem = UITabBarItem(title: "Profile", image: UIImage(named: "tab-profile"), tag: 3)
 
         let tabs = UITabBarController()
-        tabs.viewControllers = [mineNav, searchNav, notifsNav, profileNav]
-        CrashLogger.breadcrumb("makeMainUI: done")
+        tabs.viewControllers = [
+            nav(mine, "Repositories", .repo, tag: 0),
+            nav(SearchVC(style: .plain), "Search", .search, tag: 1),
+            nav(NotificationsVC(style: .plain), "Inbox", .bell, tag: 2),
+            nav(profile, "Profile", .person, tag: 3),
+        ]
+        prefetchInboxBadge(tabs)
         return tabs
     }
 
-    /// Swaps the root controller. Sign-in/out must rebuild the whole tree so no screen
-    /// keeps showing data belonging to the previous session.
+    /// The Inbox tab shows its unread count from launch, not only once it has been opened.
+    /// The request is a conditional GET the Inbox makes anyway, so it usually costs a 304.
+    private func prefetchInboxBadge(_ tabs: UITabBarController) {
+        GitHubAPI.notifications(all: false) { [weak tabs] result in
+            guard let tabs = tabs, case .success(let items) = result,
+                  let item = tabs.viewControllers?[2].tabBarItem, item.badgeValue == nil else { return }
+            let unread = items.filter { $0.unread }.count
+            item.badgeValue = unread > 0 ? (unread > 49 ? "50+" : "\(unread)") : nil
+            item.badgeColor = Theme.ui.accent
+        }
+    }
+
+    /// Swaps the root controller. Sign-in/out rebuilds the whole tree so no screen keeps
+    /// showing data belonging to the previous session.
     private func switchTo(_ vc: UIViewController?) {
         guard let vc = vc, let w = window else { return }
-        UIView.transition(with: w, duration: 0.25, options: .transitionCrossDissolve,
+        UIView.transition(with: w, duration: 0.3, options: .transitionCrossDissolve,
                           animations: { w.rootViewController = vc }, completion: nil)
     }
 }

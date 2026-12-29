@@ -1,60 +1,57 @@
 import UIKit
 
-/// Repo search. Submit-driven rather than search-as-you-type: GitHub's search endpoint
-/// has its own much tighter rate limit (30/min authenticated) and would trip a
-/// secondary limit almost immediately if fired per keystroke.
-final class SearchVC: UIViewController, UISearchBarDelegate {
+/// Repo search, with the system search bar under the large title.
+///
+/// Submit-driven rather than search-as-you-type: GitHub's search endpoint has its own much
+/// tighter rate limit (30/min authenticated) and would trip a secondary limit almost
+/// immediately if fired per keystroke.
+final class SearchVC: RepoListVC, UISearchBarDelegate {
 
-    private let searchBar = UISearchBar()
-    private let list = RepoListVC(style: .plain)
+    private let search = UISearchController(searchResultsController: nil)
 
     override func viewDidLoad() {
+        source = .search("")
         super.viewDidLoad()
         title = "Search"
-        view.backgroundColor = UIColor.white
 
-        searchBar.frame = CGRect(x: 0, y: 0, width: view.bounds.width, height: 44)
-        searchBar.autoresizingMask = [.flexibleWidth]
-        searchBar.delegate = self
-        searchBar.placeholder = "Search repositories"
-        searchBar.autocapitalizationType = .none
-        searchBar.autocorrectionType = .no
-        Theme.applyBarStyle(to: searchBar)
-        view.addSubview(searchBar)
+        search.obscuresBackgroundDuringPresentation = false
+        search.hidesNavigationBarDuringPresentation = false
+        search.searchBar.placeholder = "Search repositories"
+        search.searchBar.autocapitalizationType = .none
+        search.searchBar.autocorrectionType = .no
+        search.searchBar.delegate = self
+        navigationItem.searchController = search
+        navigationItem.hidesSearchBarWhenScrolling = false
+        definesPresentationContext = true
+    }
 
-        addChild(list)
-        // Set before `list.view` is touched. Accessing the view runs the child's
-        // viewDidLoad, which starts a load for whatever `source` says at that moment —
-        // assigning afterwards means the Search tab fires a My-Repos request on launch.
-        list.source = .search("")
-        list.view.frame = CGRect(x: 0, y: 44, width: view.bounds.width,
-                                 height: view.bounds.height - 44)
-        list.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.addSubview(list.view)
-        list.didMove(toParent: self)
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        let c = Theme.ui
+        search.searchBar.keyboardAppearance = c.isDark ? .dark : .default
+        search.searchBar.tintColor = c.accent
+        // The field's own text colour does not follow the bar style on iOS 12.
+        if let field = search.searchBar.value(forKey: "searchField") as? UITextField {
+            field.textColor = c.label
+        }
+    }
 
-        // Drag-to-dismiss. UIScrollView.keyboardDismissMode is iOS 7+, so the list hands
-        // the drag back up instead.
-        list.onScrollBegan = { [weak self] in self?.searchBar.resignFirstResponder() }
+    /// Runs a search as if it had been typed (demo screenshots).
+    func runSearch(_ q: String) {
+        loadViewIfNeeded()
+        search.searchBar.text = q
+        reload(source: .search(q))
     }
 
     func searchBarSearchButtonClicked(_ searchBar: UISearchBar) {
-        searchBar.resignFirstResponder()
         let q = (searchBar.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !q.isEmpty else { return }
-        list.reload(source: .search(q))
+        searchBar.resignFirstResponder()
+        reload(source: .search(q))
     }
 
-    /// The cancel button only dismisses the keyboard — it deliberately does not clear the
-    /// results, which are the whole reason the user is on this screen.
-    func searchBarTextDidBeginEditing(_ searchBar: UISearchBar) {
-        searchBar.setShowsCancelButton(true, animated: true)
-    }
-
-    func searchBarTextDidEndEditing(_ searchBar: UISearchBar) {
-        searchBar.setShowsCancelButton(false, animated: true)
-    }
-
+    /// Cancel only dismisses the keyboard — it deliberately keeps the results, which are
+    /// the whole reason the user is on this screen.
     func searchBarCancelButtonClicked(_ searchBar: UISearchBar) {
         searchBar.resignFirstResponder()
     }

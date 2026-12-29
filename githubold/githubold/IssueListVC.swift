@@ -16,17 +16,12 @@ final class IssueListVC: UITableViewController {
     /// Bumped whenever the list is restarted — a refresh or a switch of filter. A response
     /// carrying an older generation is dropped: the load that replaced it owns the screen.
     private var generation = 0
+    private var themed = -1
 
-    // Built in viewDidLoad rather than as stored-property defaults: those run before
-    // super.init, which puts UIKit allocation in the caller's stack frame where it is
-    // much harder to see what is going on.
-    private var filter: BarToggle!
-    private var footerSpinner: UIActivityIndicatorView!
-    private var footerRetry: UIButton!
-    private var stateView: ListStateView!
+    private let filter = UISegmentedControl(items: ["Open", "Closed"])
+    private let footer = PagingFooter()
+    private let stateView = ListStateView()
 
-    /// Built by a factory on the *inherited* `init(style:)` — see the note on
-    /// `TreeVC.make` for why a custom designated initializer crashes here on iOS 6.
     static func make(repo: Repo, kind: GitHubAPI.IssueKind) -> IssueListVC {
         let vc = IssueListVC(style: .plain)
         vc.repo = repo
@@ -36,57 +31,55 @@ final class IssueListVC: UITableViewController {
 
     override func viewDidLoad() {
         super.viewDidLoad()
-        CrashLogger.breadcrumb("IssueListVC: viewDidLoad")
         title = kind == .pulls ? "Pull Requests" : "Issues"
+        navigationItem.largeTitleDisplayMode = .never
         tableView.register(IssueCell.self, forCellReuseIdentifier: IssueCell.reuseID)
-        tableView.rowHeight = IssueCell.height
+        tableView.rowHeight = UITableView.automaticDimension
+        tableView.estimatedRowHeight = 84
+        tableView.tableFooterView = UIView()
 
-        filter = BarToggle(items: ["Open", "Closed"])
-        footerSpinner = UIActivityIndicatorView(style: .gray)
-        footerRetry = UIButton(type: .roundedRect)
-        stateView = ListStateView()
-
-        filter.onChange = { [weak self] _ in self?.filterChanged() }
+        filter.selectedSegmentIndex = 0
+        filter.addTarget(self, action: #selector(filterChanged), for: .valueChanged)
+        filter.frame.size.width = 200
         navigationItem.titleView = filter
 
         let refresh = UIRefreshControl()
         refresh.addTarget(self, action: #selector(pullToRefresh), for: .valueChanged)
         refreshControl = refresh
 
-        footerSpinner.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 44)
-        footerSpinner.hidesWhenStopped = true
-
-        // The way back from a paging failure when rows are already on screen.
-        footerRetry.frame = CGRect(x: 0, y: 0, width: tableView.bounds.width, height: 54)
-        footerRetry.setTitle("Couldn't load more. Tap to retry.", for: .normal)
-        footerRetry.titleLabel?.font = UIFont.systemFont(ofSize: 13)
-        footerRetry.addTarget(self, action: #selector(retry), for: .touchUpInside)
-
+        footer.onRetry = { [weak self] in self?.retry() }
         stateView.onRetry = { [weak self] in self?.retry() }
         stateView.attach(to: tableView)
 
         loadNextPage()
     }
 
+    override func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        guard themed != Theme.revision else { return }
+        themed = Theme.revision
+        Theme.style(tableView)
+        stateView.applyTheme()
+        footer.applyTheme()
+        refreshControl?.tintColor = Theme.ui.secondaryLabel
+        tableView.reloadData()
+    }
+
     @objc private func retry() {
         canLoadMore = true
-        tableView.tableFooterView = nil
+        footer.clear(from: tableView)
         loadNextPage()
     }
 
     /// Open/Closed really is a different list, so it is cleared and gets the loading panel.
-    private func filterChanged() {
-        state = filter.selectedIndex == 0 ? .open : .closed
+    @objc private func filterChanged() {
+        state = filter.selectedSegmentIndex == 0 ? .open : .closed
         issues = []
         tableView.reloadData()
         restart()
     }
 
-    /// The rows stay up: the refresh control is already the indicator for this request, and
-    /// clearing them here is what used to put the "Loading…" panel behind it as well.
-    @objc private func pullToRefresh() {
-        restart()
-    }
+    @objc private func pullToRefresh() { restart() }
 
     private func restart() {
         generation += 1             // abandons anything already in flight
@@ -99,32 +92,20 @@ final class IssueListVC: UITableViewController {
     private func loadNextPage() {
         guard !isLoading, canLoadMore else { return }
         isLoading = true
-        tableView.tableFooterView = nil
+        footer.clear(from: tableView)
 
-        // One request, one indicator. The refresh control outranks the other two because
-        // it is already on screen by the time this runs.
         if refreshControl?.isRefreshing != true {
-            if issues.isEmpty {
-                stateView.showLoading()
-            } else {
-                tableView.tableFooterView = footerSpinner
-                footerSpinner.startAnimating()
-            }
+            if issues.isEmpty { stateView.showLoading() } else { footer.showSpinner(in: tableView) }
         }
 
         let requestedPage = nextPage
         let gen = generation
 
-        CrashLogger.breadcrumb("IssueListVC: load page \(requestedPage)")
         GitHubAPI.issues(repo.fullName, kind: kind, state: state,
-                         page: nextPage, perPage: perPage) { [weak self] result in
-            guard let self = self else { return }
-            CrashLogger.breadcrumb("IssueListVC: response")
-            // A response from before a refresh or a switch of filter.
-            guard gen == self.generation else { return }
+                         page: requestedPage, perPage: perPage) { [weak self] result in
+            guard let self = self, gen == self.generation else { return }
             self.isLoading = false
-            self.footerSpinner.stopAnimating()
-            self.tableView.tableFooterView = nil
+            self.footer.clear(from: self.tableView)
             self.refreshControl?.endRefreshing()
 
             switch result {
@@ -133,14 +114,13 @@ final class IssueListVC: UITableViewController {
                 // so a short page does NOT mean the end — only an empty one does.
                 if batch.isEmpty { self.canLoadMore = false }
                 self.nextPage = requestedPage + 1
-                // Page 1 replaces. A refresh leaves the old rows up while it runs, so
-                // appending would show the list twice.
                 if requestedPage == 1 { self.issues = batch } else { self.issues += batch }
                 self.tableView.reloadData()
                 if self.issues.isEmpty {
-                    self.stateView.show(
-                        message: "No \(self.state == .open ? "open" : "closed") \(self.kind == .pulls ? "pull requests" : "issues").",
-                        canRetry: false)
+                    let noun = self.kind == .pulls ? "pull requests" : "issues"
+                    self.stateView.show(message: "No \(self.state == .open ? "open" : "closed") \(noun).",
+                                        canRetry: false,
+                                        icon: self.kind == .pulls ? .pullRequest : .issueOpen)
                 } else {
                     self.stateView.hide()
                 }
@@ -149,11 +129,9 @@ final class IssueListVC: UITableViewController {
                 if self.issues.isEmpty {
                     self.stateView.show(message: err.localizedDescription, canRetry: true)
                 } else if requestedPage == 1 {
-                    // A refresh that failed with rows still up. The list is stale, not
-                    // broken, and the paging footer would be describing the wrong request.
-                    Toast.show("Couldn't refresh", from: self)
+                    Toast.show("Couldn't refresh", icon: .xmark, from: self)
                 } else {
-                    self.tableView.tableFooterView = self.footerRetry
+                    self.footer.showRetry(in: self.tableView)
                 }
             }
         }

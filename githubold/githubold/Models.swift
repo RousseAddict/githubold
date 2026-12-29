@@ -1,11 +1,9 @@
 import Foundation
 
-// Models are hand-parsed from NSJSONSerialization dictionaries rather than Codable.
-// The app compiles with Swift 5.6 but ships the 5.1.5 runtime, and the sibling
-// projects all hand-parse; keeping that convention avoids relying on Codable's
-// runtime metadata behaving identically across that ABI gap.
+// Models are hand-parsed from NSJSONSerialization dictionaries rather than Codable, as
+// in the iOS 6 build this branch comes from (and its sibling projects).
 
-// NOTE ON IDs: this binary has an armv7 slice, where `Int` is 32-bit, and Swift's
+// NOTE ON IDs: the iOS 6 build had an armv7 slice, where `Int` is 32-bit, and Swift's
 // NSNumber-to-Int cast is value-preserving — `json["id"] as? Int` returns nil for any
 // value past 2_147_483_647. GitHub's issue-comment IDs crossed that in 2023, so guarding
 // an init on an `id` silently discards every recent object on a 32-bit device. None of
@@ -113,13 +111,64 @@ struct GitRef {
 }
 
 /// One entry of the commit history.
+///
+/// The history endpoint already carries the whole message, both identities, the signature
+/// check and the parents, so the commit screen has all of that on screen before its own
+/// request (for the changed files) comes back.
 struct Commit {
     let sha: String
+    /// The whole message: subject, blank line, body, trailers.
+    let message: String
+    /// The subject line, the only part a row shows.
     let title: String
+    /// Everything after the subject, as written. Empty for a one-line message.
+    let body: String
+
+    /// The GitHub login when the commit's email belongs to an account, else the git name.
     let authorName: String
+    /// The name in the commit itself, whatever account it maps to.
+    let authorGitName: String
+    let authorLogin: String?
+    let authorAvatarURL: String?
+    /// When it was authored, which survives rebases and amends.
     let date: Date?
 
+    let committerGitName: String
+    let committerLogin: String?
+    let committerAvatarURL: String?
+    let committedAt: Date?
+
+    let parents: [String]
+    let isVerified: Bool
+    /// GitHub's word for the signature check: "valid", "unsigned", "unknown_key", ...
+    let verificationReason: String
+    let htmlURL: String?
+    let commentCount: Int
+
     var shortSHA: String { return String(sha.prefix(7)) }
+    var isSigned: Bool { return !verificationReason.isEmpty && verificationReason != "unsigned" }
+
+    /// Someone other than the author made the commit: a rebase or cherry-pick by another
+    /// person, or GitHub itself for a merge or an edit done on the website.
+    var committedBySomeoneElse: Bool {
+        if let a = authorLogin, let c = committerLogin { return a != c }
+        return authorGitName != committerGitName
+    }
+
+    /// Names from the "Co-authored-by: Name <email>" trailers GitHub uses for pairing and
+    /// for squashed pull requests, in order, without the author.
+    var coAuthors: [String] {
+        var names: [String] = []
+        for line in message.components(separatedBy: "\n") {
+            let l = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard l.lowercased().hasPrefix("co-authored-by:") else { continue }
+            let value = l.dropFirst("co-authored-by:".count)
+            let name = (value.components(separatedBy: "<").first ?? "")
+                .trimmingCharacters(in: .whitespaces)
+            if !name.isEmpty, name != authorGitName, !names.contains(name) { names.append(name) }
+        }
+        return names
+    }
 
     init?(json: [String: Any]) {
         guard let sha = json["sha"] as? String,
@@ -127,16 +176,142 @@ struct Commit {
         else { return nil }
         self.sha = sha
 
-        // The full message is subject + blank line + body; only the subject belongs in a row.
-        let message = (commit["message"] as? String) ?? ""
-        self.title = message.components(separatedBy: "\n").first ?? ""
+        let message = (commit["message"] as? String ?? "").replacingOccurrences(of: "\r\n", with: "\n")
+        self.message = message
+        var lines = message.components(separatedBy: "\n")
+        self.title = lines.isEmpty ? "" : lines.removeFirst()
+        self.body = lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
 
-        // The top-level "author" is the GitHub account and is null when the commit's email
-        // matches no user, so the git-level name inside "commit" is the reliable one.
+        // The top-level "author" / "committer" are GitHub accounts and are null when the
+        // commit's email matches no user, so the git-level names inside "commit" are the
+        // reliable ones.
         let gitAuthor = commit["author"] as? [String: Any]
-        self.authorName = ((json["author"] as? [String: Any])?["login"] as? String)
-            ?? (gitAuthor?["name"] as? String) ?? ""
+        let account = json["author"] as? [String: Any]
+        self.authorGitName = (gitAuthor?["name"] as? String) ?? ""
+        self.authorLogin = account?["login"] as? String
+        self.authorAvatarURL = account?["avatar_url"] as? String
+        self.authorName = authorLogin ?? authorGitName
         self.date = Util.date(from: gitAuthor?["date"] as? String)
+
+        let gitCommitter = commit["committer"] as? [String: Any]
+        let committerAccount = json["committer"] as? [String: Any]
+        self.committerGitName = (gitCommitter?["name"] as? String) ?? ""
+        self.committerLogin = committerAccount?["login"] as? String
+        self.committerAvatarURL = committerAccount?["avatar_url"] as? String
+        self.committedAt = Util.date(from: gitCommitter?["date"] as? String)
+
+        self.parents = ((json["parents"] as? [[String: Any]]) ?? []).compactMap { $0["sha"] as? String }
+        let verification = commit["verification"] as? [String: Any]
+        self.isVerified = (verification?["verified"] as? Bool) ?? false
+        self.verificationReason = (verification?["reason"] as? String) ?? ""
+        self.htmlURL = json["html_url"] as? String
+        self.commentCount = (commit["comment_count"] as? NSNumber)?.intValue ?? 0
+    }
+
+    /// The body rewrapped for a phone.
+    ///
+    /// Git messages are hard-wrapped around 72 columns, which on a 320-point screen leaves
+    /// every other line a stub. A line is joined back onto the one before it only when that
+    /// break was the wrap: the line before ran long (50+ characters), and this one does not
+    /// start a list item, is not a trailer ("Signed-off-by: …") and is not code (fenced, or
+    /// indented outside a list item). A list item's indented continuation lines join the
+    /// item. Anything else keeps its line break, so a misjudged break only costs a stub.
+    static func reflow(_ text: String) -> String {
+        var out: [String] = []
+        var inFence = false
+        var inList = false          // the last output line is a list item
+        var joinable = false        // the next line may continue the last output line
+
+        for raw in text.components(separatedBy: "\n") {
+            var line = raw
+            while let last = line.last, last == " " || last == "\t" || last == "\r" { line.removeLast() }
+            let stripped = line.trimmingCharacters(in: .whitespaces)
+
+            if stripped.hasPrefix("```") { inFence = !inFence }
+            if stripped.isEmpty || inFence || stripped.hasPrefix("```") {
+                out.append(line)
+                inList = false
+                joinable = false
+                continue
+            }
+
+            let indent = line.prefix(while: { $0 == " " || $0 == "\t" })
+                .reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
+            let startsItem = listMarker(stripped) != nil
+            let isCode = indent >= 4 && !inList && !startsItem
+            let continues = joinable && !startsItem && !isTrailer(stripped) && !isCode
+                && (indent == 0 || inList)
+
+            if continues, let last = out.popLast() {
+                out.append(last + " " + stripped)
+            } else {
+                out.append(line)
+                if startsItem { inList = true } else if indent == 0 { inList = false }
+            }
+            joinable = !isCode && line.count >= 50
+        }
+        return out.joined(separator: "\n")
+    }
+
+    /// The marker and its space when `s` (without its indentation) starts a list item:
+    /// "- ", "* ", "+ ", "• ", "1. ", "12) ".
+    static func listMarker(_ s: String) -> String? {
+        let chars = Array(s)
+        guard let first = chars.first else { return nil }
+        if "-*+•".contains(first) { return chars.count > 1 && chars[1] == " " ? String(chars[0...1]) : nil }
+        var i = 0
+        while i < chars.count, i < 3, chars[i].isASCII, chars[i].isNumber { i += 1 }
+        guard i > 0, i + 1 < chars.count, chars[i] == "." || chars[i] == ")", chars[i + 1] == " " else { return nil }
+        return String(chars[0...(i + 1)])
+    }
+
+    /// "Signed-off-by: …", "Co-authored-by: …", "Fixes: …": one word, a colon, a value.
+    private static func isTrailer(_ s: String) -> Bool {
+        guard let colon = s.firstIndex(of: ":"), colon != s.startIndex else { return false }
+        let key = s[s.startIndex..<colon]
+        guard key.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }),
+              key.first?.isLetter == true else { return false }
+        let after = s.index(after: colon)
+        return after < s.endIndex && s[after] == " "
+    }
+}
+
+/// One file in a commit's diff.
+struct CommitFile {
+    let filename: String
+    /// Set for a rename (or copy): the path it had before.
+    let previousFilename: String?
+    /// "added", "removed", "modified", "renamed", "copied", "changed" or "unchanged".
+    let status: String
+    let additions: Int
+    let deletions: Int
+
+    init?(json: [String: Any]) {
+        guard let filename = json["filename"] as? String else { return nil }
+        self.filename = filename
+        self.previousFilename = json["previous_filename"] as? String
+        self.status = (json["status"] as? String) ?? "modified"
+        self.additions = (json["additions"] as? NSNumber)?.intValue ?? 0
+        self.deletions = (json["deletions"] as? NSNumber)?.intValue ?? 0
+    }
+}
+
+/// One commit as GET /commits/{sha} returns it: the history entry's fields, the line
+/// totals, and the first page of changed files.
+struct CommitDetail {
+    let commit: Commit
+    /// Totals over the whole commit, not just the files listed.
+    let additions: Int
+    let deletions: Int
+    let files: [CommitFile]
+
+    init?(json: [String: Any]) {
+        guard let commit = Commit(json: json) else { return nil }
+        self.commit = commit
+        let stats = json["stats"] as? [String: Any]
+        self.additions = (stats?["additions"] as? NSNumber)?.intValue ?? 0
+        self.deletions = (stats?["deletions"] as? NSNumber)?.intValue ?? 0
+        self.files = ((json["files"] as? [[String: Any]]) ?? []).compactMap(CommitFile.init(json:))
     }
 }
 
@@ -159,21 +334,10 @@ struct WorkflowRun {
 
     var isFinished: Bool { return status == "completed" }
 
-    /// Symbol and word for the row. Deliberately not colour-only: a segmented-control
-    /// title is tinted by the OS on iOS 7 and would drop any colour applied here.
+    /// The one word a row shows for where the run is or how it ended.
     var outcome: String {
         guard isFinished else { return status == "queued" ? "queued" : "running" }
         return conclusion ?? "done"
-    }
-
-    var symbol: String {
-        guard isFinished else { return "\u{25CB}" }        // ○ still going
-        switch conclusion ?? "" {
-        case "success":            return "\u{2713}"       // ✓
-        case "skipped", "neutral": return "\u{2013}"       // –
-        case "cancelled":          return "\u{2298}"       // ⊘
-        default:                   return "\u{2717}"       // ✗ failure, timed_out, …
-        }
     }
 
     init?(json: [String: Any]) {
@@ -243,6 +407,7 @@ struct Issue {
     let state: String            // "open" or "closed"
     let bodyHTML: String
     let authorLogin: String
+    let authorAvatarURL: String?
     let commentCount: Int
     let createdAt: Date?
     let updatedAt: Date?
@@ -279,6 +444,7 @@ struct Issue {
         self.state = "open"
         self.bodyHTML = ""
         self.authorLogin = ""
+        self.authorAvatarURL = nil
         self.commentCount = 0
         self.createdAt = nil
         self.updatedAt = nil
@@ -291,6 +457,28 @@ struct Issue {
         self.headRef = nil
     }
 
+    /// A copy with the pull-request fields replaced (see `withPullRequestFields`).
+    init(copying o: Issue, mergeable: Bool?, baseRef: String?, headRef: String?,
+         isDraft: Bool, isPullRequest: Bool) {
+        self.number = o.number
+        self.title = o.title
+        self.state = o.state
+        self.bodyHTML = o.bodyHTML
+        self.authorLogin = o.authorLogin
+        self.authorAvatarURL = o.authorAvatarURL
+        self.commentCount = o.commentCount
+        self.createdAt = o.createdAt
+        self.updatedAt = o.updatedAt
+        self.labels = o.labels
+        self.isPullRequest = isPullRequest
+        self.isMerged = o.isMerged
+        self.isDraft = isDraft
+        self.isLocked = o.isLocked
+        self.mergeable = mergeable
+        self.baseRef = baseRef
+        self.headRef = headRef
+    }
+
     init?(json: [String: Any]) {
         guard let number = json["number"] as? Int,
               let title = json["title"] as? String
@@ -299,6 +487,7 @@ struct Issue {
         self.title = title
         self.state = (json["state"] as? String) ?? "open"
         self.authorLogin = ((json["user"] as? [String: Any])?["login"] as? String) ?? ""
+        self.authorAvatarURL = (json["user"] as? [String: Any])?["avatar_url"] as? String
         self.commentCount = (json["comments"] as? Int) ?? 0
         self.createdAt = Util.date(from: json["created_at"] as? String)
         self.updatedAt = Util.date(from: json["updated_at"] as? String)
@@ -393,6 +582,7 @@ struct NotificationItem {
 
 struct Comment {
     let authorLogin: String
+    let authorAvatarURL: String?
     let bodyHTML: String
     let createdAt: Date?
 
@@ -400,6 +590,7 @@ struct Comment {
     /// thread. A deleted account even makes `user` null, so that can't be required either.
     init(json: [String: Any]) {
         self.authorLogin = ((json["user"] as? [String: Any])?["login"] as? String) ?? ""
+        self.authorAvatarURL = (json["user"] as? [String: Any])?["avatar_url"] as? String
         self.createdAt = Util.date(from: json["created_at"] as? String)
         if let html = json["body_html"] as? String {
             self.bodyHTML = html
