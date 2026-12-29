@@ -169,6 +169,14 @@ enum Demo {
             return json(["v2.0.0", "v1.0.0", "v0.9.0"].map { ["name": $0, "commit": ["sha": sha($0)]] })
         case "commits":
             if rest.count >= 2 { return json(commitDetail(rest[1])) }
+            if query.components(separatedBy: "&").contains("per_page=1") {
+                // The repo screen's commit count: a one-item page whose last link says 1,284.
+                let r = json([commits[0]])
+                var h = r.headers
+                let u = "https://api.github.com/repositories/1/commits?per_page=1&sha=main"
+                h["link"] = "<\(u)&page=2>; rel=\"next\", <\(u)&page=1284>; rel=\"last\""
+                return HTTPResponse(data: r.data, statusCode: 200, headers: h)
+            }
             return json(commits)
         case "actions":
             if rest.count > 1 && rest[1] == "workflows" { return json(["total_count": 3, "workflows": workflows]) }

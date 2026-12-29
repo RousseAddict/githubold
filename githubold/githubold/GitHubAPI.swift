@@ -51,6 +51,19 @@ enum GitHubAPI {
                         body: Data? = nil,
                         useCache: Bool = true,
                         completion: @escaping (Result<(Data, Int), GitHubError>) -> Void) {
+        requestWithHeaders(path: path, method: method, accept: accept, body: body, useCache: useCache) {
+            completion($0.map { ($0.data, $0.status) })
+        }
+    }
+
+    /// `request`, plus the response headers (names lowercased) for the few callers that
+    /// read one, such as `Link`. On a 304 they are the 304's headers, not the cached ones.
+    static func requestWithHeaders(path: String,
+                                   method: HTTPClient.Method = .get,
+                                   accept: String = "application/vnd.github+json",
+                                   body: Data? = nil,
+                                   useCache: Bool = true,
+                                   completion: @escaping (Result<(data: Data, status: Int, headers: [String: String]), GitHubError>) -> Void) {
 
         CrashLogger.breadcrumb("api: \(method.rawValue) \(path)")
         let urlString = path.hasPrefix("http") ? path : base + path
@@ -87,12 +100,12 @@ enum GitHubAPI {
                 if method == .get, let etag = resp.etag, !resp.data.isEmpty {
                     ResponseCache.shared.store(url: urlString, etag: etag, body: resp.data)
                 }
-                completion(.success((resp.data, resp.statusCode)))
+                completion(.success((resp.data, resp.statusCode, resp.headers)))
 
             case 304:
                 // Not modified — serve the cached body. Costs no rate-limit quota.
                 if let cached = cached {
-                    completion(.success((cached.body, 200)))
+                    completion(.success((cached.body, 200, resp.headers)))
                 } else {
                     completion(.failure(.http(304, "Not modified but nothing cached")))
                 }
@@ -295,6 +308,44 @@ enum GitHubAPI {
         requestJSONArray(p) { result in
             completion(result.map { $0.compactMap(Commit.init(json:)) })
         }
+    }
+
+    /// How many commits `ref` has, for the repo screen. GitHub has no such field: ask for
+    /// one commit per page and the page number of the `rel="last"` link is the total.
+    /// About 3 KB and one request of quota. Never cached: the count lives in a header, and
+    /// a 304 would bring back the body without it. An empty repo answers 409, which
+    /// comes back as a failure.
+    static func commitCount(_ fullName: String, ref: String,
+                            completion: @escaping (Result<Int, GitHubError>) -> Void) {
+        let p = "/repos/\(fullName)/commits?per_page=1&sha=\(Util.escapePathSegment(ref))"
+        requestWithHeaders(path: p, useCache: false) { result in
+            switch result {
+            case .failure(let e): completion(.failure(e))
+            case .success(let r):
+                if let last = lastPage(fromLink: r.headers["link"]) {
+                    completion(.success(last))
+                } else {
+                    // No Link header: everything fit on this one-item page.
+                    let arr = (try? JSONSerialization.jsonObject(with: r.data, options: [])) as? [Any]
+                    guard let items = arr else { completion(.failure(.badJSON)); return }
+                    completion(.success(items.count))
+                }
+            }
+        }
+    }
+
+    /// The `page` of the `rel="last"` entry in a `Link` header:
+    /// `<https://api.github.com/...&page=2>; rel="next", <https://api.github.com/...&page=1234>; rel="last"`.
+    static func lastPage(fromLink link: String?) -> Int? {
+        guard let link = link else { return nil }
+        for part in link.components(separatedBy: ",") where part.contains("rel=\"last\"") {
+            guard let open = part.firstIndex(of: "<"), let close = part.firstIndex(of: ">"), open < close,
+                  let comps = URLComponents(string: String(part[part.index(after: open)..<close])),
+                  let page = comps.queryItems?.first(where: { $0.name == "page" })?.value
+            else { return nil }
+            return Int(page)
+        }
+        return nil
     }
 
     /// How many changed files the commit screen asks for. Every file comes with its patch,

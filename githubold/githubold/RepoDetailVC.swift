@@ -44,10 +44,11 @@ final class RepoDetailVC: UIViewController {
         header.onDestination = { [weak self] d in self?.open(d) }
         doc.setHeader(header)
 
-        // All three run in parallel now: URLSession has no app-wide lock.
+        // All four run in parallel now: URLSession has no app-wide lock.
         loadReadme()
         loadStarState()
         loadLatestRun()
+        loadCommitCount()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -129,6 +130,18 @@ final class RepoDetailVC: UIViewController {
         }
     }
 
+    // MARK: - Commit count
+
+    /// Puts the default branch's commit total on the Commits row. An empty repo or a
+    /// failed request leave the row without one.
+    private func loadCommitCount() {
+        GitHubAPI.commitCount(repo.fullName, ref: repo.defaultBranch) { [weak self] result in
+            guard let self = self, case .success(let n) = result, n > 0 else { return }
+            self.header.setCommitCount(n)
+            self.doc.headerDidChange()
+        }
+    }
+
     // MARK: - README
 
     private func loadReadme() {
@@ -193,6 +206,7 @@ final class RepoHeaderView: UIView {
     private var starred: Bool?
     private var starCount = 0
     private var latestRun: WorkflowRun?
+    private var commitCount: Int?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -373,7 +387,8 @@ final class RepoHeaderView: UIView {
         rows[.issues]?.configure(icon: .issueOpen, tint: c.open, title: "Issues",
                                  detail: repo.openIssues > 0 ? Util.abbreviate(repo.openIssues) : nil)
         rows[.pulls]?.configure(icon: .pullRequest, tint: c.accent, title: "Pull Requests", detail: nil)
-        rows[.commits]?.configure(icon: .commit, tint: c.secondaryLabel, title: "Commits", detail: nil)
+        rows[.commits]?.configure(icon: .commit, tint: c.secondaryLabel, title: "Commits",
+                                  detail: commitCount.map { Util.abbreviate($0) })
         if let run = latestRun {
             let (word, color) = RunStyle.summary(run)
             rows[.actions]?.configure(icon: RunStyle.icon(run), tint: color, title: "Actions",
@@ -385,6 +400,11 @@ final class RepoHeaderView: UIView {
 
     func setLatestRun(_ run: WorkflowRun) {
         latestRun = run
+        configureRows()
+    }
+
+    func setCommitCount(_ n: Int) {
+        commitCount = n
         configureRows()
     }
 
