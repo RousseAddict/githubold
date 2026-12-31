@@ -44,11 +44,12 @@ final class RepoDetailVC: UIViewController {
         header.onDestination = { [weak self] d in self?.open(d) }
         doc.setHeader(header)
 
-        // All four run in parallel now: URLSession has no app-wide lock.
+        // All of them run in parallel now: URLSession has no app-wide lock.
         loadReadme()
         loadStarState()
         loadLatestRun()
         loadCommitCount()
+        loadPullCount()
     }
 
     override func viewWillAppear(_ animated: Bool) {
@@ -142,6 +143,20 @@ final class RepoDetailVC: UIViewController {
         }
     }
 
+    // MARK: - Issue and pull request counts
+
+    /// GitHub's `open_issues_count` adds the open pull requests to the open issues, so the
+    /// Issues row waits for the pull request count and shows the difference. At zero there
+    /// is neither, and nothing to ask. A failed request leaves both rows without a number.
+    private func loadPullCount() {
+        guard repo.openIssues > 0 else { header.setOpenPulls(0); return }
+        GitHubAPI.openPullCount(repo.fullName) { [weak self] result in
+            guard let self = self, case .success(let n) = result else { return }
+            self.header.setOpenPulls(n)
+            self.doc.headerDidChange()
+        }
+    }
+
     // MARK: - README
 
     private func loadReadme() {
@@ -207,6 +222,7 @@ final class RepoHeaderView: UIView {
     private var starCount = 0
     private var latestRun: WorkflowRun?
     private var commitCount: Int?
+    private var openPulls: Int?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -384,9 +400,12 @@ final class RepoHeaderView: UIView {
         guard let repo = repo else { return }
         let c = Theme.ui
         rows[.code]?.configure(icon: .file, tint: c.secondaryLabel, title: "Code", detail: repo.defaultBranch)
+        // Both stay blank until the pull request count is in: see RepoDetailVC.loadPullCount.
+        let issues = openPulls.map { max(0, repo.openIssues - $0) }
         rows[.issues]?.configure(icon: .issueOpen, tint: c.open, title: "Issues",
-                                 detail: repo.openIssues > 0 ? Util.abbreviate(repo.openIssues) : nil)
-        rows[.pulls]?.configure(icon: .pullRequest, tint: c.accent, title: "Pull Requests", detail: nil)
+                                 detail: issues.flatMap { $0 > 0 ? Util.abbreviate($0) : nil })
+        rows[.pulls]?.configure(icon: .pullRequest, tint: c.accent, title: "Pull Requests",
+                                detail: openPulls.flatMap { $0 > 0 ? Util.abbreviate($0) : nil })
         rows[.commits]?.configure(icon: .commit, tint: c.secondaryLabel, title: "Commits",
                                   detail: commitCount.map { Util.abbreviate($0) })
         if let run = latestRun {
@@ -400,6 +419,11 @@ final class RepoHeaderView: UIView {
 
     func setLatestRun(_ run: WorkflowRun) {
         latestRun = run
+        configureRows()
+    }
+
+    func setOpenPulls(_ n: Int) {
+        openPulls = n
         configureRows()
     }
 

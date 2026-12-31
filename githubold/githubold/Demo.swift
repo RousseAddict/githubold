@@ -189,7 +189,16 @@ enum Demo {
                 return json(issueJSON(n))
             }
             let closed = query.contains("state=closed")
-            return json(issueList(pulls: pulls, closed: closed))
+            let list = issueList(pulls: pulls, closed: closed)
+            if pulls && query.components(separatedBy: "&").contains("per_page=1") {
+                // The repo screen's pull request count.
+                let r = json(Array(list.prefix(1)))
+                var h = r.headers
+                let u = "https://api.github.com/repositories/1/pulls?state=open&per_page=1"
+                h["link"] = "<\(u)&page=2>; rel=\"next\", <\(u)&page=\(list.count)>; rel=\"last\""
+                return HTTPResponse(data: r.data, statusCode: 200, headers: h)
+            }
+            return json(list)
         default:
             return json(["message": "Not Found"], 404)
         }

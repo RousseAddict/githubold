@@ -310,15 +310,27 @@ enum GitHubAPI {
         }
     }
 
-    /// How many commits `ref` has, for the repo screen. GitHub has no such field: ask for
-    /// one commit per page and the page number of the `rel="last"` link is the total.
-    /// About 3 KB and one request of quota. Never cached: the count lives in a header, and
-    /// a 304 would bring back the body without it. An empty repo answers 409, which
-    /// comes back as a failure.
+    /// How many commits `ref` has, for the repo screen. GitHub has no such field, so it
+    /// comes from `itemCount`. An empty repo answers 409, which comes back as a failure.
     static func commitCount(_ fullName: String, ref: String,
                             completion: @escaping (Result<Int, GitHubError>) -> Void) {
-        let p = "/repos/\(fullName)/commits?per_page=1&sha=\(Util.escapePathSegment(ref))"
-        requestWithHeaders(path: p, useCache: false) { result in
+        itemCount("/repos/\(fullName)/commits?sha=\(Util.escapePathSegment(ref))", completion: completion)
+    }
+
+    /// Open pull requests, drafts included. The repo's `open_issues_count` counts them too
+    /// (to GitHub a pull request is an issue), so the repo screen subtracts this number to
+    /// show real issues.
+    static func openPullCount(_ fullName: String,
+                              completion: @escaping (Result<Int, GitHubError>) -> Void) {
+        itemCount("/repos/\(fullName)/pulls?state=open", completion: completion)
+    }
+
+    /// How many items a list endpoint has: ask for one item per page, and the page number
+    /// of the `rel="last"` link is the total. About 3 KB and one request of quota. Never
+    /// cached: the count lives in a header, and a 304 would bring back the body without it.
+    private static func itemCount(_ path: String,
+                                  completion: @escaping (Result<Int, GitHubError>) -> Void) {
+        requestWithHeaders(path: path + "&per_page=1", useCache: false) { result in
             switch result {
             case .failure(let e): completion(.failure(e))
             case .success(let r):
